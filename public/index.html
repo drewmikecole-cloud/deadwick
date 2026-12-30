@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Deadwick</title>
+<meta name="description" content="A 3D zombie survival game. Hold the town of Deadwick for as many waves as you can. Free, in your browser.">
+<meta name="theme-color" content="#0a1216">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Deadwick"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css"></head>
+<body class="menu">
+<canvas id="view" aria-label="Deadwick, a first person zombie game"></canvas>
+<div id="hurt"></div><div id="shade"></div>
+<div id="hud" aria-hidden="true">
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="from"></div>
+  <div id="top"><div id="wave"></div><div id="left"></div></div>
+  <div id="points"><b>0</b><span></span></div>
+  <div id="life"><div><i></i></div><span>100</span></div>
+  <div id="ammo"><small></small><b>12</b><span></span></div>
+  <div id="ask"></div><div id="say"></div>
+</div>
+<div id="touch">
+  <div id="stick"><div id="nub"></div></div>
+  <button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="use" hidden>Buy</button><button data-do="pause" aria-label="Pause">II</button>
+</div>
+<main id="menu">
+  <h1>Deadwick</h1>
+  <p id="lead">The dead of the town are up and walking. Hold out as long as you can.</p>
+  <p id="score"></p>
+  <button id="play" type="button">Play</button>
+  <button id="sound" type="button">Sound: on</button>
+  <p id="how"></p>
+</main>
+<noscript>Deadwick needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body></html>

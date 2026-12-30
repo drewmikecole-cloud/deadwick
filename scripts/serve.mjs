@@ -1,0 +1,6 @@
+// npm run dev: shows the game on http://localhost:8010. Nothing needs building.
+import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../public', import.meta.url)), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
+/** base lets the test serve from a subfolder, the way GitHub Pages does. */
+export const serve = (port, base = '/') => new Promise((ok) => { const s = createServer(async (q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (!p.startsWith(base)) return r.writeHead(404).end('Not found'); const f = normalize(p.slice(base.length) || 'index.html'); if (f.startsWith('..')) return r.writeHead(403).end(); try { const b = await readFile(join(root, f)); r.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }).end(b); } catch { r.writeHead(404).end('Not found'); } }).listen(port, '127.0.0.1', () => ok(s)); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) { await serve(8010); console.log('Playing at http://localhost:8010  (Ctrl+C to stop)'); }
