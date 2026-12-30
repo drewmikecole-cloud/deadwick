@@ -13,10 +13,12 @@ import { escapeText, profile, legacyProfile, readCampaigns, writeCampaigns } fro
 import { campaignMenu } from './campaign-menu.js';
 import { trainIntro, TRAIN_END } from './train.js';
 import { character } from './characters.js';
+import { portraits } from './portraits.js';
 import { districts } from './districts.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, touch = matchMedia('(pointer: coarse)').matches, EYE = 1.66, MAX = touch ? 16 : 24;
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: !touch, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.25; R.shadowMap.enabled = !touch; R.shadowMap.type = T.PCFShadowMap; R.autoClear = false; let ratio = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75);
+const renderPortraits = portraits(R);
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, .08, 280);
 cam.rotation.order = 'YXZ';
 const town = buildTown(scene, { low: touch }), roundSolids = townSolids(), roundField = new Field(roundSolids);
@@ -60,7 +62,10 @@ const strength = () => livingCount() + level + (leader === null ? 0 : 1) + roste
   return survivor.health > 0 && (survivor.own.rifle || survivor.own.shotgun);
 }).length;
 const requirements = (site) => claimRequirements(site, { level, living: livingCount(), strength: strength(), count: claims.size });
-const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement, buildings: buildings(), claims, siteStatus, requirements, strength: strength() });
+const refreshCommunity = () => {
+  drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement, buildings: buildings(), claims, siteStatus, requirements, strength: strength() });
+  renderPortraits($('roster'));
+};
 
 function setTerrain(expanded) {
   if (expanded && !campaignTerrain) {
@@ -139,6 +144,7 @@ function finishIntro(lock = false) {
 }
 $('skip-intro').onclick = () => finishIntro(true);
 const openCampaigns = campaignMenu({
+  renderPortraits,
   open() { enter('campaign'); },
   close() { enter('menu'); menuText(); },
   start(slot, data, crew) {
@@ -435,8 +441,8 @@ function bullet(o, d, g) {
   for (const z of horde.list) { if (z.health <= 0 || z.rise < .35) continue; const a = rayBall(o, d, z.head.x, z.head.y, z.head.z, .155 * z.size), b = rayPost(o, d, z.x, z.z, .27 * z.size * z.wide, .05, 1.42 * z.size * Math.min(1, z.rise)); if (a < best) { best = a; who = z; head = true; } if (b < best - (head && who === z ? .25 : 0)) { best = b; who = z; head = false; } }
   for (const person of factions.people) {
     if (person.health <= 0) continue;
-    const skull = rayBall(o, d, person.x, 1.52, person.z, .13);
-    const torso = rayPost(o, d, person.x, person.z, HUMANS.radius, .05, 1.38);
+    const skull = rayBall(o, d, person.x, 1.665 * person.actor.height, person.z, .13);
+    const torso = rayPost(o, d, person.x, person.z, HUMANS.radius, .05, 1.48 * person.actor.height);
     const hit = Math.min(skull, torso);
     if (hit < best) { best = hit; who = person; head = skull <= torso; }
   }

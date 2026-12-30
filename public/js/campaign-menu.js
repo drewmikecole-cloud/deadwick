@@ -2,7 +2,7 @@ import { PALETTES, escapeText, fromLegacy, newCrew, portrait, profile, readCampa
 import { TRAITS, worldClock } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
-export function campaignMenu({ open, close, start }) {
+export function campaignMenu({ open, close, start, renderPortraits }) {
   const content = $('campaign-content');
   let tab, slot, crew, deleting = null;
   const error = () => { $('campaign-message').textContent = 'Could not save. Check that browser storage is available.'; };
@@ -37,12 +37,13 @@ export function campaignMenu({ open, close, start }) {
         <p>${member.trait.name} · ${member.trait.detail}</p>
         <div class="appearance">${Object.entries(PALETTES).map(([part, choices]) => {
           const label = part === 'hairStyle' ? 'Hairstyle' : part[0].toUpperCase() + part.slice(1);
-          return `<label>${label}<select aria-label="${label}" data-look="${part}">${choices.map(([name], choice) => `<option value="${choice}" ${member.look[part] === choice ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
+          return `<label>${label}<select aria-label="${label}" data-look="${part}">${choices.map(([name], choice) => `<option value="${choice}" ${(member.look[part] ?? (part === 'garment' ? 2 : 0)) === choice ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
         }).join('')}</div>
         <button data-action="roll" data-index="${index}">Reroll Founder ${index + 1}</button>
         ${data.legacy.length ? `<label>Use Legacy Survivor <select data-legacy><option value="">Choose from pool</option>${data.legacy.map((entry, pick) => `<option value="${pick}" ${crew.some((founder) => founder.legacyId === entry.id) ? 'disabled' : ''}>${escapeText(entry.name)}</option>`).join('')}</select></label>` : ''}
       </article>`).join('')}</div><button data-action="start">Start Campaign</button>`;
     }
+    renderPortraits(content);
   }
   $('campaign-back').onclick = () => {
     if (tab === 'slots') close();
@@ -58,6 +59,7 @@ export function campaignMenu({ open, close, start }) {
     if (target.dataset.look) {
       crew[index].look[target.dataset.look] = Number(target.value);
       card.querySelector('.survivor-portrait').outerHTML = portrait(crew[index].look);
+      renderPortraits(card);
     } else if (target.matches('[data-legacy]') && target.value !== '') {
       const member = readCampaigns().legacy[Number(target.value)];
       if (!member) return;

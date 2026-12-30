@@ -1,6 +1,33 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { Vector3 } from '../public/vendor/three.module.js';
+import { character } from '../public/js/characters.js';
 import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor, worldClock, DAY_SECONDS, INFECTION_SECONDS, claimRequirements } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES, FACTIONS, BUILDINGS, DISTRICT_HALF } from '../public/js/plan.js';
 const town = solids(), field = new Field(town);
+test('infection keeps the same skinned mesh and walking keeps a sole near the floor', () => {
+  const model = character({ body: 1, garment: 2, skin: 1, hair: 1, outfit: 1, gear: 0 });
+  const geometry = model.body.geometry, bones = model.body.skeleton.bones;
+  const vertex = new Vector3(), positions = geometry.attributes.position;
+  const clean = [...geometry.attributes.color.array];
+  for (const infected of [false, true]) {
+    model.infect(infected);
+    assert.equal(model.body.geometry, geometry);
+    assert.equal(model.body.skeleton.bones, bones);
+    if (infected) assert.notDeepEqual([...geometry.attributes.color.array], clean);
+    for (const t of [0, .12, .28, .44, .59]) {
+      model.pose(t, 'walk');
+      model.root.updateMatrixWorld(true);
+      model.body.skeleton.update();
+      let floor = Infinity;
+      for (let i = 0; i < positions.count; i++) if (positions.getY(i) < .12) {
+        model.body.getVertexPosition(i, vertex);
+        model.body.localToWorld(vertex);
+        floor = Math.min(floor, vertex.y);
+      }
+      assert.ok(Math.abs(floor) < .025, `planted sole was ${floor.toFixed(3)} m from the floor`);
+    }
+  }
+  model.dispose();
+});
 test('Community interiors and their loot are reachable from the original town', () => {
   const terrain = solids(true), expanded = new Field(terrain);
   expanded.aim(3, 9);

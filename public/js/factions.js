@@ -1,10 +1,10 @@
 import * as T from '../vendor/three.module.js';
 import { FACTIONS } from './plan.js';
 import { Field, HUMANS, clear, factionStanding, push } from './rules.js';
+import { character } from './characters.js';
 
 export function buildFactions(scene, solids) {
   const box = new T.BoxGeometry(1, 1, 1);
-  const skin = new T.MeshLambertMaterial({ color: '#b68566' });
   const gear = new T.MeshLambertMaterial({ color: '#273138' });
   const flashMaterial = new T.MeshBasicMaterial({ color: '#ffd19a' });
   const groups = FACTIONS.map((site) => {
@@ -25,16 +25,15 @@ export function buildFactions(scene, solids) {
     field.aim(site.x, site.z);
     const group = { site, flag, field, post: null, trust: site.trust, lastAid: 0, people: [] };
     for (const side of [-1, 1]) {
-      const model = new T.Group();
-      part(model, colors, .44, .56, .27, 0, 1.08, 0);
-      part(model, skin, .245, .26, .23, 0, 1.52, 0);
-      part(model, gear, .29, .1, .28, 0, 1.67, 0);
-      const legs = [-.12, .12].map((x) => part(model, gear, .17, .68, .2, x, .35, 0));
-      for (const x of [-.29, .29]) part(model, colors, .13, .39, .15, x, 1.1, .12);
-      part(model, gear, .14, .13, .54, .25, 1.15, .28);
-      const flash = part(model, flashMaterial, .18, .13, .18, .25, 1.15, .61);
+      const index = FACTIONS.indexOf(site), variant = side > 0 ? 1 : 0;
+      const actor = character({ skin: (index + variant) % 4, face: (index + variant) % 3, hair: (index + variant) % 5, hairStyle: index, body: (index + variant) % 3, garment: index, outfit: [0,3,1][index], gear: variant ? 1 : 2 });
+      const model = actor.root, weapon = actor.weaponSocket;
+      // The grip follows the skinned rig's right hand.
+      weapon.rotation.x = .35;
+      part(weapon, gear, .064, .077, .21, .01, .038, .059);
+      const flash = part(weapon, flashMaterial, .105, .082, .12, .01, .038, .208);
       scene.add(model);
-      group.people.push({ group, model, legs, flash, side, x: site.x, z: site.z, health: HUMANS.health });
+      group.people.push({ group, actor, model, flash, side, x: site.x, z: site.z, health: HUMANS.health });
     }
     return group;
   });
@@ -82,6 +81,7 @@ export function buildFactions(scene, solids) {
       person.flashTime -= dt;
       if (hostile && sees && distance <= HUMANS.range) {
         person.model.rotation.y = Math.atan2(dx, dz);
+        person.actor.pose(time, 'aim');
         if (person.aim <= 0) {
           shoot(person);
           person.flashTime = .11;
@@ -103,7 +103,7 @@ export function buildFactions(scene, solids) {
       person.z += way.z * dt * speed;
       if (Math.hypot(way.x, way.z) > .08) person.model.rotation.y = Math.atan2(way.x, way.z);
       push(person, HUMANS.radius, solids);
-      person.legs.forEach((leg, index) => { leg.rotation.x = Math.sin(time * 9 + index * Math.PI) * .4 * Math.hypot(way.x, way.z); });
+      person.actor.pose(time * (chase ? 1.16 : .76), Math.hypot(way.x, way.z) > .08 ? 'walk' : 'idle');
     }
   }
   function draw(visible) {

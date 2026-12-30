@@ -61,7 +61,7 @@ export class Zombies {
       model.rotation.set(-Math.min(1, z.dead * 2) * PI / 2, z.yaw, 0, 'YXZ');
       pose(z.phase / 4, moved > .1 || z.swing ? 'walk' : 'idle');
       head.getWorldPosition(z.head);
-      z.head.y += .15;
+      z.head.y += .1 * model.scale.y;
       return;
     }
     const i = z.slot, m = this.mesh, s = z.size, run = z.kind === 'runner', p = z.phase, go = Math.min(1, moved / 1.1), fall = Math.min(1, z.dead * 1.9), f = fall * fall * (3 - 2 * fall), sink = Math.max(0, z.dead - 4.5) * .35, up = z.rise < 1 ? 1 - (1 - z.rise) ** 2 : 1, bob = Math.abs(Math.sin(p)) * .04 * go;

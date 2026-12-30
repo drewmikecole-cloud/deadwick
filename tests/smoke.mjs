@@ -89,6 +89,13 @@ try {
   assert.equal(await campaign.locator('.save-card').count(), 3);
   await campaign.getByRole('button', { name: 'New Save 1', exact: true }).click();
   const founder = campaign.locator('[data-founder="0"]');
+  assert.equal(await campaign.locator('select[data-look="garment"] option:checked').count(), 3);
+  assert.equal(new Set(await campaign.locator('select[data-look="garment"]').evaluateAll((selects) => selects.map((select) => select.value))).size, 3);
+  const originalPortrait = await founder.locator('.survivor-portrait img').getAttribute('src');
+  assert.ok(originalPortrait.startsWith('data:image/png'));
+  const garment = founder.getByLabel('Garment', { exact: true });
+  await garment.selectOption((Number(await garment.inputValue()) + 1) % 3 + '');
+  assert.notEqual(await founder.locator('.survivor-portrait img').getAttribute('src'), originalPortrait);
   await founder.getByRole('textbox', { name: 'Name' }).fill('Rook <Signal>');
   await founder.getByLabel('Outfit', { exact: true }).selectOption('1');
   await campaign.getByRole('button', { name: 'Start Campaign' }).click();
