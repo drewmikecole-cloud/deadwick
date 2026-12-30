@@ -33,6 +33,7 @@ export const COMMUNITY = {
 };
 
 export const DAY_SECONDS = 90, INFECTION_SECONDS = DAY_SECONDS * 2;
+export const CAMPAIGN = { firstEncounter: 12, roamingGap: 13, darkGap: 8, maxRoamers: 6, leaderSupplies: 2, autosaveGap: 5 };
 export const DIPLOMACY = { aidCost: 2, aidTrust: 25, hostileTrust: -25, alliedTrust: 50, attackPenalty: 35, dailySupplies: 2 };
 export const HUMANS = { health: 90, damage: 9, range: 19, notice: 21, speed: 2.55, shotDelay: 2.5, radius: .28 };
 export function worldClock(elapsed) {

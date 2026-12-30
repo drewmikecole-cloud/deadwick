@@ -46,10 +46,24 @@
   <h1>Lost Hope</h1>
   <p id="lead">Take three survivors into a town overrun by the dead. Find shelter, scavenge supplies, and build a community that can hold out.</p>
   <p id="score"></p>
-  <button id="play" type="button">Play</button>
+  <div class="menu-actions">
+    <button id="play" type="button">Play</button>
+    <button id="campaign-open" type="button">Community Mode</button>
+    <button id="campaign-exit" type="button" hidden>Save and Exit</button>
+  </div>
   <button id="sound" type="button">Sound: on</button>
   <p id="how"></p>
 </main>
+<section id="campaign-screen" hidden aria-labelledby="campaign-title">
+  <div class="campaign-shell">
+    <header class="community-header"><div><h2 id="campaign-title"></h2><p id="campaign-description"></p></div><button id="campaign-back" type="button">Back</button></header>
+    <div id="campaign-content"></div><p id="campaign-message" role="status"></p>
+  </div>
+</section>
+<section id="intro" hidden aria-label="Train cutscene">
+  <div class="intro-bars"></div><p id="intro-caption" role="status"></p>
+  <button id="skip-intro" type="button">Skip Cutscene</button>
+</section>
 <noscript>Lost Hope needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 </body></html>

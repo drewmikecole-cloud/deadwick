@@ -30,7 +30,7 @@ export class Zombies {
   }
   get alive() { let n = 0; for (const z of this.list) if (z.health > 0) n++; return n; }
   clear() { for (const z of this.list) this.free(z); this.list = []; }
-  free(z) { for (const m of Object.values(this.mesh)) for (const i of m.count > this.max ? [z.slot * 2, z.slot * 2 + 1] : [z.slot]) m.setMatrixAt(i, NONE); this.slots.push(z.slot); }
+  free(z) { z.custom?.dispose(); for (const m of Object.values(this.mesh)) for (const i of m.count > this.max ? [z.slot * 2, z.slot * 2 + 1] : [z.slot]) m.setMatrixAt(i, NONE); this.slots.push(z.slot); }
   add(kind, x, z, health, pace) {
     if (!this.slots.length) return null; const k = KINDS[kind], r = Math.random, slot = this.slots.pop(), o = { slot, kind, x, z, yaw: r() * 6, size: k.size * (.95 + r() * .1), wide: kind === 'brute' ? 1.25 : 1, health: health * k.health, full: health * k.health, speed: k.speed * pace * (.85 + r() * .3), damage: k.damage, phase: r() * 6, rise: 0, dead: 0, hit: 0, swing: 0, cool: 0, stuck: 0, voice: 1 + r() * 5, tilt: (r() - .5) * .5, reach: .5 + r() * .9, head: new T.Vector3(x, 1.5, z), away: r() < .5 ? 1 : -1, lx: x, lz: z };
     const shirt = SHIRTS[Math.floor(r() * SHIRTS.length)], pants = PANTS[Math.floor(r() * PANTS.length)], tone = TONES[Math.floor(r() * TONES.length)], set = (m, c) => { for (const i of this.mesh[m].count > this.max ? [slot * 2, slot * 2 + 1] : [slot]) this.mesh[m].setColorAt(i, color.set(c)); this.mesh[m].instanceColor.needsUpdate = true; };
@@ -55,6 +55,15 @@ export class Zombies {
     for (const m of Object.values(this.mesh)) m.instanceMatrix.needsUpdate = true;
   }
   pose(z, moved) {
+    if (z.custom) {
+      const { root: model, head, pose } = z.custom;
+      model.position.set(z.x, z.dead ? .07 : -.2 * (1 - z.rise), z.z);
+      model.rotation.set(-Math.min(1, z.dead * 2) * PI / 2, z.yaw, 0, 'YXZ');
+      pose(z.phase / 4, moved > .1 || z.swing ? 'walk' : 'idle');
+      head.getWorldPosition(z.head);
+      z.head.y += .15;
+      return;
+    }
     const i = z.slot, m = this.mesh, s = z.size, run = z.kind === 'runner', p = z.phase, go = Math.min(1, moved / 1.1), fall = Math.min(1, z.dead * 1.9), f = fall * fall * (3 - 2 * fall), sink = Math.max(0, z.dead - 4.5) * .35, up = z.rise < 1 ? 1 - (1 - z.rise) ** 2 : 1, bob = Math.abs(Math.sin(p)) * .04 * go;
     root.compose(P.set(z.x, (up - 1) * 1.9 * s + .1 * f - sink, z.z), Q.setFromEuler(E.set(-f * PI / 2 * .97 * (z.away > 0 ? 1 : -1), z.yaw, 0, 'YXZ')), S.set(s * z.wide, s, s * z.wide)); E.order = 'XYZ';
     const swing = z.swing ? Math.sin((1 - z.swing) * PI) : 0, lean = (run ? .38 : .17) + swing * .3 - z.hit * .55 + (1 - up) * .3;

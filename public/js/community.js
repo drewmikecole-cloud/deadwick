@@ -1,11 +1,12 @@
 import * as T from '../vendor/three.module.js';
 import { BASES, CACHES } from './plan.js';
 import { COMMUNITY, SHELTERS, DIPLOMACY, factionStanding, infectionTime } from './rules.js';
+import { escapeText, portrait } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
 export const distanceTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader }) {
+export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader, campaign, retirement }) {
   const living = roster.filter((member) => member.health > 0).length;
   const shelter = SHELTERS[level], upgrade = SHELTERS[level + 1];
   const panel = $('community-panel');
@@ -14,16 +15,18 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
   $('roster').innerHTML = roster.map((member, index) => {
     const survivor = index === active ? position : member;
     const hp = Math.ceil(survivor.health);
-    const status = index === active ? 'Active' : hp <= 0 ? 'Lost' : 'Switch';
+    const status = index === active ? 'Active' : member.retired ? 'Retired' : hp <= 0 ? 'Lost' : 'Switch';
+    const name = escapeText(member.name);
     return `<article class="survivor ${index === active ? 'active' : ''}">
-      <div><h4>${member.name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${member.trait.detail}</p>
-      <small>${hp > 0 ? `${hp} / ${survivor.most} health` : 'Lost'}</small>
+      <div>${campaign ? portrait(member.look) : ''}<h4>${name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${member.trait.detail}</p>
+      <small>${hp > 0 ? `${hp} / ${survivor.most} health` : status}</small>
       ${hp > 0 && survivor.infectedUntil !== null ? `<small class="infection">Infected · ${infectionTime(survivor.infectedUntil - elapsed)} left</small>` : ''}</div>
-      <button data-survivor="${index}" aria-label="${status} ${member.name}" ${status !== 'Switch' ? 'disabled' : ''}>${status}</button>
+      <div class="roster-actions"><button data-survivor="${index}" aria-label="${status} ${name}" ${status !== 'Switch' ? 'disabled' : ''}>${status}</button>
+      ${campaign && status === 'Switch' && survivor.infectedUntil === null ? `<button data-retire="${index}">${retirement === index ? 'Confirm Retirement' : 'Send to Legacy'}</button>` : ''}</div>
     </article>`;
   }).join('');
-  $('leadership').innerHTML = `<p>${leader === null ? 'No leader appointed.' : `Camp leader: ${roster[leader].name}`}</p>
-    <p>The leader keeps the camp organized and earns one extra supply per cleared wave.</p>
+  $('leadership').innerHTML = `<p>${leader === null ? 'No leader appointed.' : `Camp leader: ${escapeText(roster[leader].name)}`}</p>
+    <p>${campaign ? 'The leader organizes a daily supply delivery once you claim a base.' : 'The leader keeps the camp organized and earns one extra supply per cleared wave.'}</p>
     <button data-leader="appoint" ${active === leader ? 'disabled' : ''}>Appoint active survivor</button>`;
   $('factions').innerHTML = groups.map(({ site, trust, lastAid, people }) => {
     const alive = people.some((person) => person.health > 0);

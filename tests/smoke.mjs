@@ -78,6 +78,46 @@ try {
   assert.match(await world.locator('#community').textContent(), /2 alive · 4 supplies/);
   await world.close();
 
+  const campaign = await open({ viewport: { width: 1024, height: 576 } });
+  await campaign.getByRole('button', { name: 'Community Mode', exact: true }).click();
+  assert.equal(await campaign.locator('.save-card').count(), 3);
+  await campaign.getByRole('button', { name: 'New Save 1', exact: true }).click();
+  const founder = campaign.locator('[data-founder="0"]');
+  await founder.getByRole('textbox', { name: 'Name' }).fill('Rook <Signal>');
+  await founder.getByLabel('Outfit', { exact: true }).selectOption('1');
+  await campaign.getByRole('button', { name: 'Start Campaign' }).click();
+  assert.equal(await campaign.evaluate(() => DW.state()), 'intro');
+  await campaign.getByRole('button', { name: 'Skip Cutscene' }).click();
+  assert.equal(await campaign.evaluate(() => DW.state()), 'play');
+  await campaign.evaluate(() => {
+    DW.me.x = 3; DW.me.z = -4;
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+    DW.input.pressed.add('community'); DW.step(1 / 60);
+  });
+  assert.match(await campaign.locator('#base').textContent(), /Crossroads Camp/);
+  await campaign.locator('[data-retire="1"]').click();
+  await campaign.getByRole('button', { name: 'Confirm Retirement' }).click();
+  assert.match(await campaign.locator('#community-status').textContent(), /Legacy Pool/);
+  const retired = await campaign.locator('.survivor:nth-child(2) h4').textContent();
+  await campaign.reload();
+  await campaign.waitForFunction(() => window.DW);
+  await campaign.evaluate(() => DW.manual(true));
+  await campaign.getByRole('button', { name: 'Community Mode', exact: true }).click();
+  await campaign.getByRole('button', { name: 'New Save 2', exact: true }).click();
+  await campaign.locator('[data-founder="1"] [data-legacy]').selectOption('0');
+  assert.equal(await campaign.locator('[data-founder="1"] input').inputValue(), retired);
+  await campaign.getByRole('button', { name: 'Back', exact: true }).click();
+  await campaign.getByRole('button', { name: 'Continue Save 1', exact: true }).click();
+  assert.deepEqual(await campaign.evaluate(() => [DW.state(), DW.me.name, DW.me.look.outfit, DW.me.own.pistol.spare === Infinity]), ['play', 'Rook <Signal>', 1, true]);
+  await campaign.evaluate(() => {
+    for (let i = 0; i < 250; i++) DW.step(1 / 60);
+    DW.me.infectedUntil = DW.world().elapsed;
+    DW.step(1 / 60);
+  });
+  assert.equal(await campaign.evaluate(() => DW.wave()), 0);
+  assert.equal(await campaign.evaluate(() => DW.horde.list.find((z) => z.custom)?.look.outfit), 1);
+  await campaign.close();
+
   const p = await open({ viewport: { width: 800, height: 450 } });
   const r = await p.evaluate(() => {
     const out = {}, run = (n, f) => { for (let i = 0; i < n; i++) { f?.(i); DW.step(1 / 60); } }, me = DW.me, put = (x, z, yaw) => Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); DW.go(); out.started = DW.state(); DW.draw();

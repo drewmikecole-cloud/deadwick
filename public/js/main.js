@@ -1,6 +1,6 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
-import { GUNS, wave, push, rayBox, rayBall, rayPost, Field, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS } from './rules.js';
+import { GUNS, KINDS, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS } from './rules.js';
 import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
@@ -9,6 +9,10 @@ import { Input } from './input.js';
 import { wake, play, mute, isMuted, rest } from './sound.js';
 import { distanceTo, drawCommunity, siteMarkers } from './community.js';
 import { buildFactions } from './factions.js';
+import { escapeText, profile, legacyProfile, readCampaigns, writeCampaigns } from './campaign.js';
+import { campaignMenu } from './campaign-menu.js';
+import { trainIntro, TRAIN_END } from './train.js';
+import { character } from './characters.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, touch = matchMedia('(pointer: coarse)').matches, EYE = 1.66, MAX = touch ? 16 : 24;
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: !touch, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.25; R.shadowMap.enabled = !touch; R.shadowMap.type = T.PCFShadowMap; R.autoClear = false; let ratio = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75);
@@ -32,14 +36,103 @@ const me = { x: 3, z: 9, y: 0, vy: 0, yaw: 0, pitch: 0, health: 100, most: 100, 
 let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, pause = 0, time = 0, aimed = 0, last = 0, beat = 0, stepAt = 0, shown = {}, gained = 0, gainT = 0;
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
 let elapsed = 0, clock = worldClock(0), leader = null;
-const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).innerHTML = text; } }, say = (big, small = '') => { const e = $('say'); e.innerHTML = big + (small ? `<small>${small}</small>` : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
-const enter = (s) => { state = s; body.className = (s === 'play' ? '' : s) + (input.mode === 'touch' ? ' touching' : ''); input.on = s === 'play'; $('community-panel').hidden = s !== 'manage'; $('community').setAttribute('aria-expanded', s === 'manage'); if (s !== 'play') { input.release(); document.exitPointerLock?.(); } }, own = () => me.own[me.gun];
+let campaignSlot = null, intro = null, introTime = 0, encounter = 0, autosave = 0, retirement = null;
+const companions = new Map();
+const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).innerHTML = text; } }, say = (big, small = '') => { const e = $('say'); e.innerHTML = escapeText(big) + (small ? `<small>${escapeText(small)}</small>` : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
+const enter = (s) => { state = s; body.className = (s === 'play' ? '' : s) + (input.mode === 'touch' ? ' touching' : ''); input.on = s === 'play'; $('community-panel').hidden = s !== 'manage'; $('campaign-screen').hidden = s !== 'campaign'; $('intro').hidden = s !== 'intro'; $('community').setAttribute('aria-expanded', s === 'manage'); if (s !== 'play') { input.release(); document.exitPointerLock?.(); } }, own = () => me.own[me.gun];
 
 const atBase = () => !!base && distanceTo(me, base) <= COMMUNITY.homeRange;
 const livingCount = () => roster.filter((member, index) => (index === active ? me.health : member.health) > 0).length;
 const availableCaches = () => CACHES.filter((cache) => !looted.has(cache.id));
 const nearest = (places) => places.reduce((best, place) => !best || distanceTo(me, place) < distanceTo(me, best) ? place : best, null);
-const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader });
+const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement });
+
+function snapshot() {
+  const { x, z, yaw, pitch, points, kills, heads } = me;
+  return {
+    roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own } : member),
+    active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
+    elapsed, leader, encounter, player: { x, z, yaw, pitch, points, kills, heads }, ended: state === 'over',
+    zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look }) => ({ kind, x, z, health, yaw, size, rise, look })),
+    factions: factions.groups.map(({ trust, lastAid, people }) => ({ trust, lastAid, people: people.map(({ x, z, health }) => ({ x, z, health })) })),
+  };
+}
+function checkpoint(data = readCampaigns()) {
+  if (campaignSlot === null) return true;
+  data.slots[campaignSlot] = snapshot();
+  const saved = writeCampaigns(data);
+  autosave = elapsed + CAMPAIGN.autosaveGap;
+  $('campaign-exit').textContent = saved ? 'Save and Exit' : 'Retry Save and Exit';
+  return saved;
+}
+function attachTurned(zombie, look) {
+  const model = character(look);
+  model.infect(true);
+  scene.add(model.root);
+  zombie.look = look;
+  zombie.custom = model;
+}
+function restore(data) {
+  ({ active, supplies, level, elapsed, leader, encounter } = data);
+  clock = worldClock(elapsed);
+  looted = new Set(data.looted);
+  base = BASES.find((site) => site.id === data.base) ?? null;
+  tracked = [...BASES, ...CACHES, ...factions.groups.map(({ site }) => site)].find((site) => site.id === data.tracked) ?? base ?? nearest(BASES);
+  for (const member of roster) {
+    for (const [gun, ammo] of Object.entries(member.own)) if (ammo.spare === null && GUNS[gun].spare === Infinity) ammo.spare = Infinity;
+  }
+  Object.assign(me, roster[active], data.player);
+  arms.show(me.gun);
+  for (const zombie of data.zombies) {
+    const entity = horde.add(zombie.kind, zombie.x, zombie.z, zombie.health / KINDS[zombie.kind].health, 1);
+    if (!entity) continue;
+    Object.assign(entity, zombie);
+    if (zombie.look) attachTurned(entity, zombie.look);
+  }
+  factions.groups.forEach((group, i) => {
+    const stored = data.factions[i];
+    group.trust = stored.trust; group.lastAid = stored.lastAid;
+    group.people.forEach((person, j) => Object.assign(person, stored.people[j]));
+  });
+  autosave = elapsed + CAMPAIGN.autosaveGap;
+}
+function finishIntro(lock = false) {
+  if (state !== 'intro') return;
+  intro.dispose(); intro = null;
+  enter('play');
+  say('Find a shelter', 'Follow the marker to a claimable base');
+  if (lock && input.mode === 'mouse') input.lock();
+}
+$('skip-intro').onclick = () => finishIntro(true);
+const openCampaigns = campaignMenu({
+  open() { enter('campaign'); },
+  close() { enter('menu'); menuText(); },
+  start(slot, data, crew) {
+    if (data?.ended || (!data && !crew)) return false;
+    campaignSlot = slot;
+    begin(data?.roster ?? crew);
+    if (data) restore(data);
+    else if (!checkpoint()) { campaignSlot = null; enter('campaign'); return false; }
+    wake(); rest(false);
+    if (data) {
+      if (input.mode === 'mouse') input.lock();
+    } else {
+      introTime = 0;
+      intro = trainIntro(roster);
+      enter('intro');
+      $('skip-intro').focus();
+    }
+    return true;
+  },
+});
+$('campaign-open').onclick = openCampaigns;
+$('campaign-exit').onclick = () => {
+  if (checkpoint()) {
+    campaignSlot = null;
+    openCampaigns();
+  }
+};
+addEventListener('pagehide', () => checkpoint());
 
 function selectSurvivor(index) {
   const member = roster[index];
@@ -58,6 +151,8 @@ function toggleCommunity() {
   } else if (state === 'play') {
     enter('manage');
     rest(true);
+    retirement = null;
+    checkpoint();
     $('community-status').textContent = '';
     refreshCommunity();
     $('resume').focus();
@@ -87,7 +182,28 @@ $('community-panel').addEventListener('keydown', (event) => {
 $('community-panel').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (state !== 'manage' || !button || button.disabled) return;
-  const { survivor, manage, track, aid, leader: appointment } = button.dataset;
+  const { survivor, manage, track, aid, retire, leader: appointment } = button.dataset;
+  if (retire !== undefined) {
+    const index = Number(retire), member = roster[index];
+    if (campaignSlot === null || index === active || !member || member.health <= 0 || member.infectedUntil !== null) return;
+    if (retirement !== index) {
+      retirement = index;
+      $('community-status').textContent = `Retire ${member.name} from this campaign and add them to Legacy?`;
+    } else {
+      const data = readCampaigns(), hp = member.health, previousLeader = leader;
+      data.legacy.push(legacyProfile(member));
+      member.health = 0; member.retired = true;
+      if (leader === index) leader = null;
+      if (checkpoint(data)) $('community-status').textContent = `${member.name} joined the Legacy Pool.`;
+      else {
+        member.health = hp; member.retired = false; leader = previousLeader;
+        $('community-status').textContent = 'Could not save the retirement.';
+      }
+      retirement = null;
+    }
+    refreshCommunity();
+    return;
+  }
   if (survivor !== undefined) {
     selectSurvivor(Number(survivor));
     $('community-status').textContent = `Now controlling ${me.name}.`;
@@ -113,27 +229,36 @@ $('community-panel').addEventListener('click', (event) => {
       play('buy');
     } else if (manage === 'recruit' && livingCount() < SHELTERS[level].beds && supplies >= COMMUNITY.recruitCost) {
       supplies -= COMMUNITY.recruitCost;
-      const member = newSurvivor(roster);
+      const member = campaignSlot === null ? newSurvivor(roster) : profile(roster);
       roster.push(member);
       $('community-status').textContent = `${member.name} joined the community.`;
       play('buy');
     }
   }
-  if (survivor !== undefined || manage || track || aid || appointment) refreshCommunity();
+  if (survivor !== undefined || manage || track || aid || appointment) {
+    retirement = null;
+    checkpoint();
+    refreshCommunity();
+  }
 });
 
 function menuText() {
   const best = save.best; $('sound').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`; $('play').textContent = state === 'paused' ? 'Go on' : state === 'over' ? 'Try again' : 'Play';
+  $('campaign-open').hidden = state !== 'menu';
+  $('campaign-exit').hidden = campaignSlot === null || !['over', 'paused'].includes(state);
+  $('play').hidden = state === 'over' && campaignSlot !== null;
   $('menu').querySelector('h1').textContent = state === 'over' ? 'Community lost' : state === 'paused' ? 'Paused' : 'Lost Hope';
-  $('lead').textContent = state === 'over' ? `Your last survivor fell in wave ${n}. The squad took down ${me.kills} zombies.` : state === 'paused' ? `${livingCount()} survivors · ${base?.name ?? 'No base claimed'}` : 'Take three survivors into a town overrun by the dead. Find shelter, scavenge supplies, and build a community that can hold out.';
+  $('lead').textContent = state === 'over' ? `Your last survivor fell on ${campaignSlot === null ? `wave ${n}` : `day ${clock.day}`}. The squad took down ${me.kills} zombies.` : state === 'paused' ? `${livingCount()} survivors · ${base?.name ?? 'No base claimed'}` : 'Survive waves in Play, or build a lasting settlement in Community Mode.';
   $('score').textContent = best ? `Best: wave ${best.wave}, ${best.kills} zombies` : '';
   $('how').innerHTML = input.mode === 'touch' ? 'Left thumb walks, right thumb looks. Push the stick up to run. Open <b>Community</b> to switch survivors and manage your base.' : input.mode === 'pad' ? 'Sticks walk and look. <b>RT</b> fire, <b>LT</b> aim, <b>X</b> reload, <b>Y</b> swap guns, <b>B</b> interact, <b>LB</b> run, <b>View / Select</b> community. In Community, use the <b>D-pad</b> and <b>A</b>.' : '<b>W A S D</b> walk, <b>Shift</b> run, <b>mouse</b> look and fire, <b>right button</b> aim, <b>R</b> reload, <b>Q</b> swap guns, <b>E</b> interact, <b>C</b> community, <b>Esc</b> pause.';
 }
-function begin() {
+function begin(crew) {
   horde.clear();
+  for (const model of companions.values()) model.dispose();
+  companions.clear();
   for (const d of drops.splice(0)) scene.remove(d.g);
   stains.count = stain = 0;
-  roster = [];
+  roster = crew ?? [];
   while (roster.length < COMMUNITY.starters) roster.push(newSurvivor(roster));
   active = 0;
   supplies = COMMUNITY.startingSupplies;
@@ -142,6 +267,9 @@ function begin() {
   elapsed = 0;
   clock = worldClock(0);
   leader = null;
+  retirement = null;
+  encounter = CAMPAIGN.firstEncounter;
+  autosave = CAMPAIGN.autosaveGap;
   factions.reset();
   communityTab(false);
   looted = new Set();
@@ -156,8 +284,8 @@ function begin() {
   enter('play');
   say('Find a shelter', 'Follow the marker to a claimable base');
 }
-function go() { wake(); rest(false); if (state === 'paused') enter('play'); else begin(); if (input.mode === 'mouse') input.lock(); }
-function stop() { if (state !== 'play') return; enter('paused'); menuText(); rest(true); }
+function go() { if (state === 'over' && campaignSlot !== null) return; wake(); rest(false); if (state === 'paused') enter('play'); else begin(); if (input.mode === 'mouse') input.lock(); }
+function stop() { if (state !== 'play') return; checkpoint(); enter('paused'); menuText(); rest(true); }
 $('play').onclick = go; $('sound').onclick = () => { wake(); mute(!isMuted()); menuText(); };
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && input.mode === 'mouse') stop(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
@@ -173,7 +301,10 @@ function hurt(z, damage = z.damage, bite = true) {
   }
   me.health = Math.max(0, me.health - damage * (level === 2 && atBase() ? COMMUNITY.defendedDamage : 1));
   me.calm = 0; me.shake = 1; play('hurt'); $('from').style.transform = `rotate(${(me.yaw - Math.atan2(-(z.x - me.x), -(z.z - me.z))) * 180 / Math.PI}deg)`; $('from').style.opacity = 1; navigator.vibrate?.(60);
-  if (me.health <= 0) loseActive('was lost');
+  if (me.health <= 0) {
+    if (me.infectedUntil !== null) turn(me);
+    loseActive('was lost');
+  }
 }
 function loseActive(cause) {
   me.health = 0;
@@ -188,8 +319,14 @@ function loseActive(cause) {
   }
   roster[active].health = 0;
   const b = save.best;
-  if (!b || n > b.wave || n === b.wave && me.kills > b.kills) save.best = { wave: n, kills: me.kills };
-  play('over'); enter('over'); menuText();
+  if (campaignSlot === null && (!b || n > b.wave || n === b.wave && me.kills > b.kills)) save.best = { wave: n, kills: me.kills };
+  play('over'); enter('over'); checkpoint(); menuText();
+}
+function turn(member) {
+  if (campaignSlot === null || !member.look) return;
+  const position = push({ x: me.x + 1.5, z: me.z + 1.4 }, .36, solids);
+  const zombie = horde.add('walker', position.x, position.z, 86, 1);
+  if (zombie) attachTurned(zombie, member.look);
 }
 function advanceWorld(dt) {
   const previousDay = clock.day;
@@ -200,14 +337,19 @@ function advanceWorld(dt) {
     const delivered = deliveries * DIPLOMACY.dailySupplies * (clock.day - previousDay);
     supplies += delivered;
     if (delivered) say('', `Allied deliveries · +${delivered} supplies`);
+    if (campaignSlot !== null && base && leader !== null) supplies += CAMPAIGN.leaderSupplies * (clock.day - previousDay);
   }
   for (const [index, member] of roster.entries()) {
     if (index === active || member.health <= 0 || member.infectedUntil === null || elapsed < member.infectedUntil) continue;
+    turn(member);
     member.health = 0;
     if (leader === index) leader = null;
     say(`${member.name} died`, 'The infection ran its course');
   }
-  if (me.infectedUntil !== null && elapsed >= me.infectedUntil) loseActive('died from infection');
+  if (me.infectedUntil !== null && elapsed >= me.infectedUntil) {
+    turn(me);
+    loseActive('turned');
+  }
 }
 /** One bullet: the first wall or target on its way. */
 function bullet(o, d, g) {
@@ -329,7 +471,7 @@ function hud(dt) {
   const heading = tracked ? Math.atan2(tracked.x - me.x, me.z - tracked.z) + me.yaw : 0;
   $('bearing').style.transform = `rotate(${heading}rad)`;
   set('clock', `Day ${clock.day} · ${clock.clock} · ${clock.phase}`);
-  set('community', `<span>${me.name} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>C</kbd>`);
+  set('community', `<span>${escapeText(me.name)} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>C</kbd>`);
   const a = own(); if (!a) return; set('wave', n ? `Wave ${n}` : ''); set('left', n && pause <= 0 ? `${queue.length + horde.alive} left` : ''); gainT -= dt; if (gainT < 0) gained = 0; set('points', `<b>${me.points}</b><span>${gained ? '+' + gained : ''}</span>`); set('ammo', `<small>${GUNS[me.gun].name}</small><b>${me.reload > 0 ? '··' : a.clip}</b><span>${a.spare === Infinity ? '∞' : a.spare}</span>`); $('ammo').className = a.clip <= GUNS[me.gun].clip * .25 ? 'low' : '';
   const h = Math.ceil(me.health), key = h + '/' + me.most; if (shown.life !== key) { shown.life = key; const i = $('life').querySelector('i'); i.style.width = `${h / me.most * 100}%`; i.style.background = h / me.most > .5 ? '#7ed36b' : h / me.most > .25 ? '#f0b23c' : '#e2321c'; $('life').querySelector('span').textContent = h; }
   $('cross').style.setProperty('--gap', `${5 + (me.bloom * 9 + me.speed * 1.2) * (1 - aimed) + (me.gun === 'shotgun' ? 9 : 0)}px`); $('cross').style.opacity = aimed > .6 && me.gun !== 'shotgun' ? 0 : 1; for (const id of ['mark', 'from']) { const e = $(id), o = +e.style.opacity; if (o > 0) e.style.opacity = Math.max(0, o - dt * (id === 'mark' ? 5 : .9)); } $('touch').querySelector('[data-do=aim]').classList.toggle('held', input.aim); if (body.classList.contains('touching') !== (input.mode === 'touch')) body.classList.toggle('touching', input.mode === 'touch');
@@ -338,6 +480,12 @@ function hud(dt) {
 let wander = 0;
 function step(dt) {
   const w = input.read(dt);
+  if (state === 'campaign') return;
+  if (state === 'intro') {
+    introTime += dt;
+    if (w.did.has('pause') || introTime >= TRAIN_END) finishIntro();
+    return;
+  }
   if (state === 'manage') {
     if (w.did.has('community') || w.did.has('pause')) toggleCommunity();
     else if (w.did.has('previous')) focusCommunity(-1);
@@ -353,7 +501,18 @@ function step(dt) {
   if (state === 'play') {
     advanceWorld(dt);
     if (state === 'play') player(dt, w);
-    if (state === 'play') waves(dt);
+    if (state === 'play') {
+      if (campaignSlot === null) waves(dt);
+      else {
+        if (elapsed >= encounter) {
+          health = 65 + (clock.day - 1) * 4;
+          pace = clock.light < .25 ? 1.12 : .9;
+          if (horde.alive < CAMPAIGN.maxRoamers) spawn(clock.day >= 3 && Math.random() < .25 ? 'runner' : 'walker');
+          encounter = elapsed + (clock.light < .25 ? CAMPAIGN.darkGap : CAMPAIGN.roamingGap);
+        }
+        if (elapsed >= autosave) checkpoint();
+      }
+    }
   }
   if (state === 'manage') return;
   if (state === 'menu') { wander += dt * .16; const g = { x: Math.cos(wander) * 8, z: Math.sin(wander) * 8 }; field.aim(g.x, g.z); if (horde.list.length < 9) { health = 60; pace = 1; const s = SPAWNS[Math.floor(Math.random() * SPAWNS.length)]; const z = horde.add(horde.list.length === 4 ? 'brute' : 'walker', s[0] * .55, s[1] * .55, 60, 1); if (z) push(z, .5, solids); } horde.step(dt, g, field, solids, {}); const a = time * .05 + .9; cam.position.set(Math.cos(a) * 15, 4.6 + Math.sin(time * .1), Math.sin(a) * 15); cam.lookAt(Math.cos(a + 1.9) * 7, 2.2, Math.sin(a + 1.9) * 7); push(V.copy(cam.position), .6, solids); cam.position.x = V.x; cam.position.z = V.z; }
@@ -372,7 +531,43 @@ function step(dt) {
   if (state === 'play') hud(dt);
 }
 function size() { R.setPixelRatio(ratio); R.setSize(innerWidth, innerHeight, false); cam.aspect = arms.cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); arms.cam.updateProjectionMatrix(); } addEventListener('resize', size);
-function draw() { updateMarkers({ visible: state !== 'menu', base, looted, time }); factions.draw(state !== 'menu'); town.step(time, cam.position, state === 'menu' ? 0 : clock.light); R.clear(); R.render(scene, cam); if (state === 'play' || state === 'over') { R.clearDepth(); R.render(arms.scene, arms.cam); } }
+function drawCompanions() {
+  const visible = campaignSlot !== null && state === 'play';
+  for (const model of companions.values()) model.root.visible = false;
+  if (!visible) return;
+  let order = 0;
+  roster.forEach((member, index) => {
+    if (index === active || member.health <= 0) return;
+    const side = order % 2 ? -1 : 1, row = Math.floor(order++ / 2);
+    const back = 1.8 + row * 1.1, spread = side * 1.55;
+    const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
+    const target = push({ x: me.x + sin * back + cos * spread, z: me.z + cos * back - sin * spread }, .32, solids);
+    if (!companions.has(member.id)) {
+      const model = character(member.look);
+      model.root.position.set(target.x, 0, target.z);
+      companions.set(member.id, model);
+      scene.add(model.root);
+    }
+    const model = companions.get(member.id), position = model.root.position;
+    if (distanceTo(position, me) > 12) position.set(target.x, 0, target.z);
+    position.x += (target.x - position.x) * .09;
+    position.z += (target.z - position.z) * .09;
+    push(position, .32, solids);
+    model.root.visible = distanceTo(position, me) > .75;
+    model.root.rotation.y = me.yaw + Math.PI;
+    model.pose(elapsed + index * .24, me.speed > 5 ? 'run' : me.speed > .4 ? 'walk' : 'idle');
+  });
+}
+function draw() {
+  if (state === 'intro') { intro.frame(R, introTime, cam.aspect); return; }
+  const fieldVisible = state !== 'menu' && state !== 'campaign';
+  drawCompanions();
+  updateMarkers({ visible: fieldVisible, base, looted, time });
+  factions.draw(fieldVisible);
+  town.step(time, cam.position, fieldVisible ? clock.light : 0);
+  R.clear(); R.render(scene, cam);
+  if (state === 'play' || state === 'over') { R.clearDepth(); R.render(arms.scene, arms.cam); }
+}
 // ---- the clock. When a machine can't keep up, the picture gets a little coarser instead of slower
 let slowFor = 0, manual = false; function tick(t) { requestAnimationFrame(tick); if (manual) return; const real = Math.min(.25, (t - last) / 1000 || .016); last = t; if (state === 'paused' || state === 'manage') { step(.016); return; } slowFor = real > .024 ? slowFor + real : Math.max(0, slowFor - real * .5); if (slowFor > 2.5 && ratio > .75) { ratio = Math.max(.75, ratio * .85); slowFor = 0; size(); } step(Math.min(.05, real)); if (state !== 'manage') draw(); }
 size(); arms.show('pistol'); enter('menu'); menuText(); addEventListener('pointerdown', () => { if (state !== 'play') setTimeout(menuText); }); requestAnimationFrame(tick);

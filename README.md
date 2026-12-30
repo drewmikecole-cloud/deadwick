@@ -17,7 +17,9 @@ Use a keyboard and mouse, a controller, or your thumbs on a phone. The menu show
 - Each in-game day lasts 90 seconds of active play. Zombie bites are fatal after two in-game days, including for survivors you switch away from. The Community menu pauses the clock.
 - Runners join from wave 3 and brutes from wave 5.
 - Some of the dead drop something useful.
-- Community progress lasts for the current run. Your best score and sound preference are kept in your browser.
+- **Play** is the original wave mode. **Community Mode** has three browser-local save slots with roaming zombies, more frequent encounters after dark, and daily supplies from a leader at a claimed base.
+- Customize or reroll the three founders before the train intro. Save and Exit from the pause menu, or continue an autosave from Community Saves. Retire a healthy teammate from the Camp panel to reuse their name, appearance, and trait in future campaigns.
+- Founders and recruits keep their generated appearance. A survivor who turns retains their build, face, clothes, and gear. Your best wave score and sound preference are also stored in your browser.
 
 ## Working on it
 
