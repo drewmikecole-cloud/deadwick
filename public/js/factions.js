@@ -23,7 +23,7 @@ export function buildFactions(scene, solids) {
     scene.add(flag);
     const field = new Field(solids);
     field.aim(site.x, site.z);
-    const group = { site, flag, field, trust: site.trust, lastAid: 0, people: [] };
+    const group = { site, flag, field, post: null, trust: site.trust, lastAid: 0, people: [] };
     for (const side of [-1, 1]) {
       const model = new T.Group();
       part(model, colors, .44, .56, .27, 0, 1.08, 0);
@@ -40,10 +40,29 @@ export function buildFactions(scene, solids) {
   });
   const people = groups.flatMap((group) => group.people);
   const way = { x: 0, z: 0 };
+  function setTerrain(terrain) {
+    if (terrain === solids) return;
+    solids = terrain;
+    for (const group of groups) group.field = new Field(solids);
+  }
+  function station(group, post, move = true) {
+    group.post = post;
+    const home = post ? { x: post.cx, z: post.cz - post.door * 2 } : group.site;
+    group.home = home;
+    group.field.aim(home.x, home.z);
+    group.flag.position.set(post?.x ?? home.x, 0, post?.z ?? home.z);
+    if (move) for (const person of group.people) {
+      person.x = home.x + person.side * 1.25;
+      person.z = home.z + 1.4;
+      person.alert = 0;
+      push(person, HUMANS.radius, solids);
+    }
+  }
   function reset() {
     for (const group of groups) {
       group.trust = group.site.trust;
       group.lastAid = 0;
+      station(group, null, false);
       for (const person of group.people) {
         const { site } = group;
         Object.assign(person, { x: site.x + person.side * 1.25, z: site.z + 1.4, health: HUMANS.health, aim: 0, alert: 0, flashTime: 0 });
@@ -72,7 +91,7 @@ export function buildFactions(scene, solids) {
       }
       person.aim = Math.max(.65, person.aim);
       const chase = hostile && person.alert > 0;
-      const site = group.site;
+      const site = group.home;
       const patrolX = site.x + person.side * 1.9 + Math.sin(time * .32) * .85;
       const patrolZ = site.z + 1.4 + Math.cos(time * .32) * .9;
       if (!chase && clear(person.x, person.z, patrolX, patrolZ, solids, .28)) {
@@ -96,5 +115,5 @@ export function buildFactions(scene, solids) {
     }
   }
   reset();
-  return { groups, people, reset, step, draw };
+  return { groups, people, reset, step, draw, setTerrain, station };
 }

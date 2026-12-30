@@ -44,13 +44,80 @@ export const CACHES = [
   { id: 'south', name: 'South Road Cache', x: 4, z: 24, supplies: 5 },
 ];
 
+export const DISTRICT_HALF = 106;
+const TYPES = {
+  Home: ['#73806b', 2, 3, 1, 3],
+  Mansion: ['#a39b87', 4, 5, 3, 8],
+  Church: ['#88827c', 3, 3, 1, 4],
+  Garage: ['#817c62', 3, 3, 1, 4],
+  Diner: ['#997b6d', 3, 3, 1, 3],
+  Office: ['#637e89', 4, 4, 2, 6],
+  Warehouse: ['#6e7e86', 5, 4, 2, 6],
+  Factory: ['#8a685b', 6, 4, 2, 7],
+  Hospital: ['#a5ada6', 7, 5, 3, 8],
+  School: ['#936d59', 6, 4, 2, 6],
+  Mall: ['#a08b70', 8, 5, 3, 9],
+  Arena: ['#63777a', 8, 5, 3, 9],
+};
+const site = (id, name, type, cx, cz, w, d, h, door = 1, quarter = 'Town Center') => {
+  const [wall, stock, members, tier, strength] = TYPES[type];
+  return { id, name, type, quarter, cx, cz, w, d, h, door, wall, stock, members, tier, strength,
+    x: cx, z: cz + door * (d / 2 + 1.35), loot: { x: cx + w * .23, z: cz - door * d * .23 } };
+};
+export const BUILDINGS = [
+  ...HOUSES.map((h, i) => site(`old-home-${i}`, ['Alder Cottage', 'Bell Street House', 'North Terrace', 'Pine Street House'][i], 'Home', h.x, h.z, h.w, h.d, h.h, i === 3 ? -1 : 1)),
+  site('old-church', 'St. Vale Church', 'Church', CHURCH.x, CHURCH.z, CHURCH.w, CHURCH.d, CHURCH.h),
+  site('old-diner', 'Crossroads Diner', 'Diner', DINER.x, DINER.z, DINER.w, DINER.d, DINER.h, -1),
+  site('old-garage', 'Crossroads Garage', 'Garage', GARAGE.x, GARAGE.z, GARAGE.w, GARAGE.d, GARAGE.h),
+  site('clinic', 'Northgate Hospital', 'Hospital', 19, -61, 27, 22, 10, 1, 'Northgate'),
+  site('primary', 'Northgate School', 'School', -20, -60, 27, 20, 7, 1, 'Northgate'),
+  site('north-manor', 'Vale House', 'Mansion', 20, -90, 22, 15, 8, 1, 'Northgate'),
+  site('north-chapel', 'Our Lady of the Pines', 'Church', -20, -88, 15, 16, 9, 1, 'Northgate'),
+  site('orchard-1', 'Orchard House 12', 'Home', 52, -80, 13, 10, 5, 1, 'Orchard Heights'),
+  site('orchard-2', 'Orchard House 16', 'Home', 75, -80, 12, 10, 5, 1, 'Orchard Heights'),
+  site('orchard-3', 'Orchard House 22', 'Home', 91, -57, 13, 10, 5, 1, 'Orchard Heights'),
+  site('orchard-4', 'Orchard House 25', 'Home', 63, -53, 13, 12, 5, 1, 'Orchard Heights'),
+  site('ridge-manor', 'Ashford Manor', 'Mansion', 86, -31, 23, 18, 8, 1, 'Orchard Heights'),
+  site('courier', 'Eastline Dispatch', 'Office', 52, -21, 19, 14, 7, 1, 'Market District'),
+  site('mall', 'Eastline Mall', 'Mall', 77, 14, 35, 26, 10, -1, 'Market District'),
+  site('finance', 'Eastline Offices', 'Office', 48, 24, 15, 15, 9, -1, 'Market District'),
+  site('arena', 'County Sports Arena', 'Arena', 72, 62, 44, 32, 12, -1, 'Market District'),
+  site('south-community', 'Southline Community Church', 'Church', -20, 52, 16, 15, 8, -1, 'Southline'),
+  site('south-home-1', 'Railway Row House 3', 'Home', 19, 53, 13, 11, 4, -1, 'Southline'),
+  site('south-home-2', 'Railway Row House 7', 'Home', 19, 73, 13, 11, 5, -1, 'Southline'),
+  site('south-home-3', 'Railway Row House 9', 'Home', -19, 76, 13, 12, 5, -1, 'Southline'),
+  site('south-mansion', 'Railway Superintendent House', 'Mansion', 19, 94, 21, 14, 8, -1, 'Southline'),
+  site('foundry', 'Westbank Foundry', 'Factory', -72, -55, 40, 28, 10, 1, 'Westbank Works'),
+  site('loading', 'Westbank Freight Warehouse', 'Warehouse', -75, -15, 32, 23, 8, 1, 'Westbank Works'),
+  site('workshop', 'Rail Service Workshop', 'Garage', -55, 21, 18, 14, 6, -1, 'Westbank Works'),
+  site('sorting', 'County Sorting Depot', 'Warehouse', -82, 41, 28, 23, 8, -1, 'Westbank Works'),
+  site('utility', 'Westbank Utilities', 'Office', -63, 77, 22, 19, 7, -1, 'Westbank Works'),
+];
+export const DISTRICT_SPAWNS = [...SPAWNS, ...[-99, -38, 0, 38, 99].flatMap((n) => [[n, -101], [n, 101], [-101, n], [101, n]]), [37, -49], [36, 43], [-39, -35], [-40, 46], [0, -58], [0, 65]];
+export const insideBuilding = (place, point) => Math.abs(point.x - place.cx) < place.w / 2 && Math.abs(point.z - place.cz) < place.d / 2;
+export function buildingWalls(place) {
+  const { cx, cz, w, d, h } = place, width = w >= 25 ? 4 : 2.6;
+  const wall = (x, z, span, depth) => ({ x0: x - span / 2, x1: x + span / 2, z0: z - depth / 2, z1: z + depth / 2, h });
+  const segment = (w - width) / 2;
+  return [
+    ...[-1, 1].flatMap((edge) => [-1, 1].map((side) => wall(cx + side * (width + segment) / 2, cz + edge * d / 2, segment, .32))),
+    ...[-1, 1].map((edge) => wall(cx + edge * w / 2, cz, .32, d)),
+    ...(w < 13 ? [] : [-1, 1].map((side) => ({ ...wall(cx + side * (w * .36), cz, w * .21, .25), h: 2.45 }))),
+  ];
+}
+
 /** Everything you can't walk through: { x0, x1, z0, z1, h }. */
-export function solids() {
+export function solids(expanded = false) {
   const list = [], add = (x, z, w, d, h, y0 = 0) => list.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h, y0 });
-  for (const b of HOUSES) add(b.x, b.z, b.w, b.d, b.h + 1.6); add(CHURCH.x, CHURCH.z, CHURCH.w, CHURCH.d, CHURCH.h + 3); add(CHURCH.tower.x, CHURCH.tower.z, CHURCH.tower.w, CHURCH.tower.w, 18); add(DINER.x, DINER.z, DINER.w, DINER.d, DINER.h + .4); add(GARAGE.x, GARAGE.z, GARAGE.w, GARAGE.d, GARAGE.h + .4);
-  { const c = GARAGE.canopy; for (const a of [-1, 1]) for (const b of [-1, 1]) add(c.x + a * (c.w / 2 - .5), c.z + b * (c.d / 2 - .5), .4, .4, c.h); for (const e of [-1.7, 1.7]) add(c.x + e, c.z, .7, 1.1, 1.7); }
+  if (expanded) list.push(...BUILDINGS.flatMap(buildingWalls));
+  else {
+    for (const b of HOUSES) add(b.x, b.z, b.w, b.d, b.h + 1.6);
+    add(CHURCH.x, CHURCH.z, CHURCH.w, CHURCH.d, CHURCH.h + 3); add(CHURCH.tower.x, CHURCH.tower.z, CHURCH.tower.w, CHURCH.tower.w, 18);
+    add(DINER.x, DINER.z, DINER.w, DINER.d, DINER.h + .4); add(GARAGE.x, GARAGE.z, GARAGE.w, GARAGE.d, GARAGE.h + .4);
+  }
+  if (!expanded) { const c = GARAGE.canopy; for (const a of [-1, 1]) for (const b of [-1, 1]) add(c.x + a * (c.w / 2 - .5), c.z + b * (c.d / 2 - .5), .4, .4, c.h); for (const e of [-1.7, 1.7]) add(c.x + e, c.z, .7, 1.1, 1.7); }
   for (const [x, z, turn] of CARS) { const s = Math.abs(Math.sin(turn)), c = Math.abs(Math.cos(turn)); add(x, z, 1.85 * c + 4.2 * s, 1.85 * s + 4.2 * c, 1.25); }
-  for (const [x, z] of LAMPS) add(x, z, .3, .3, 5); for (const [x, z] of FIRES) add(x, z, .75, .75, 1); for (const [x, z, s] of CRATES) add(x, z, s, s, s); for (const [x, z, s] of TREES) add(x, z, .55 * s, .55 * s, 6); for (const [x, z] of GRAVES) add(x, z, .85, .25, 1);
+  for (const [x, z] of LAMPS) add(x, z, .3, .3, 5); for (const [x, z] of FIRES) add(x, z, .75, .75, 1); for (const [x, z, s] of CRATES) add(x, z, s, s, s); for (const [x, z, s] of TREES) add(x, z, .55 * s, .55 * s, 6); if (!expanded) for (const [x, z] of GRAVES) add(x, z, .85, .25, 1);
   for (const a of [-1, 1]) for (const b of [-1, 1]) add(TOWER.x + a * 1.7, TOWER.z + b * 1.7, .3, .3, 9); add(0, 0, 3.6, 3.6, 1.1); add(0, 0, 1.1, 1.1, 4);
-  return list;
+  return Object.assign(list, expanded ? { half: DISTRICT_HALF } : {});
 }

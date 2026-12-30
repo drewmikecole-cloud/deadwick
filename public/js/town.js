@@ -7,7 +7,7 @@ import { HOUSES, CHURCH, DINER, GARAGE, CARS, LAMPS, FIRES, CRATES, TREES, GRAVE
 const PI = Math.PI; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, FOG = '#2a4048';
 
 /** Paint for the whole town. pat: 0 plain, 1 boards, 2 bricks, 3 shingles. Everything gets grime. */
-function townPaint() {
+export function townPaint() {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (q) => {
     q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute float pat;varying float vPat;varying vec3 vW,vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPat=pat;vW=position;vN=normal;');
@@ -48,7 +48,10 @@ function car(k, paint) {
 }
 
 export function buildTown(scene, { low }) {
-  const kit = new Kit(), glow = new Kit(), dark = [], uniforms = { t: { value: 0 }, daylight: { value: 0 } }; scene.fog = new T.FogExp2(FOG, .0165); scene.background = new T.Color(FOG);
+  const core = new Kit(), coreGlow = new Kit(), original = new Kit(), originalGlow = new Kit(), dark = [], uniforms = { t: { value: 0 }, daylight: { value: 0 } }; scene.fog = new T.FogExp2(FOG, .0165); scene.background = new T.Color(FOG);
+  let kit = original, glow = originalGlow;
+  const roundOnly = new T.Group();
+  scene.add(roundOnly);
   const ground = new T.Mesh(new T.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-PI / 2), new T.MeshLambertMaterial({ map: groundTex(low ? 1536 : 3072) })); ground.receiveShadow = true; scene.add(ground);
   const beyond = new T.Mesh(new T.PlaneGeometry(260, 260).rotateX(-PI / 2), new T.MeshLambertMaterial({ color: '#1a2316' })); beyond.position.y = -.03; scene.add(beyond);
   const windowAt = (x, y, z, ry, w = 1, h = 1.3, lit = false) => kit.at(x, y, z, ry, (k) => { k.box('#b7ad94', w + .22, .1, .12, 0, h / 2 + .06, .03).box('#b7ad94', w + .3, .12, .2, 0, -h / 2 - .06, .06); for (const e of [-1, 1]) k.box('#b7ad94', .1, h, .12, e * (w / 2 + .05), 0, .03); if (lit) { glow.at(x, y, z, ry, (g) => g.box('#ffb34d', w, h, .02, 0, 0, .012)); k.box('#6d5a3a', .05, h, .05, 0, 0, .04).box('#6d5a3a', w, .05, .05, 0, .05, .04); } else { k.box('#07090b', w, h, .03, 0, 0, .01); for (let i = 0; i < 3; i++) k.box('#5b4a33', w + .35, .19, .05, 0, (i - 1) * h * .32, .09, { rz: (rnd() - .5) * .3 }); } });
@@ -76,6 +79,8 @@ export function buildTown(scene, { low }) {
   // the garage with its canopy and pumps
   { const b = GARAGE, c = b.canopy; kit.box('#8b8672', b.w, b.h, b.d, b.x, b.h / 2, b.z, { pat: 2 }).box('#2f5d58', b.w + .3, .6, b.d + .3, b.x, b.h, b.z).box('#3d4346', .1, 3, 3.6, b.x + b.w / 2 + .02, 1.5, b.z - 2.6); for (let i = 0; i < 6; i++) kit.box('#2c3134', .14, .05, 3.6, b.x + b.w / 2 + .03, .4 + i * .5, b.z - 2.6); kit.box('#23282b', .1, 2.2, 1.1, b.x + b.w / 2 + .02, 1.1, b.z + 4); windowAt(b.x + b.w / 2 + .01, 1.9, b.z + 2.1, PI / 2, 1.5, 1.2, true);
     kit.box('#a8a594', c.w, .45, c.d, c.x, c.h + .2, c.z).box('#2f5d58', c.w + .1, .16, c.d + .1, c.x, c.h + .2, c.z); for (const a of [-1, 1]) for (const e of [-1, 1]) kit.box('#8f8c80', .3, c.h, .3, c.x + a * (c.w / 2 - .5), c.h / 2, c.z + e * (c.d / 2 - .5)); kit.box('#6a6c6a', 5, .16, 1.7, c.x, .08, c.z); for (const e of [-1.7, 1.7]) { kit.box('#a83a2c', .6, 1.5, .95, c.x + e, .85, c.z).box('#d0ccb8', .64, .4, .7, c.x + e, 1.3, c.z).rod('#16181a', .03, .03, 1, c.x + e + .34, .9, c.z + .4, 6); } glow.box('#dff1ff', 1.6, .04, .3, c.x - 2, c.h - .04, c.z); }
+  kit = core;
+  glow = coreGlow;
   // the water tower
   kit.at(TOWER.x, 0, TOWER.z, 0, (k) => { for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod('#4d3f36', .11, .13, 9.2, a * 1.55, 4.6, b * 1.55, 6, { rz: a * .03, rx: -b * .03 }); for (const y of [2.6, 5.6, 8.6]) for (const e of [-1, 1]) k.box('#4d3f36', 3.2, .1, .1, 0, y, e * 1.6).box('#4d3f36', .1, .1, 3.2, e * 1.6, y, 0); k.rod('#6d4b3a', 2.3, 2.3, 3.2, 0, 10.8, 0, 18, { pat: 1 }).add('#3b3130', new T.ConeGeometry(2.6, 1.3, 18), 0, 13, 0); });
   // the fountain in the middle of the crossing, dry, with an angel
@@ -93,11 +98,17 @@ void main(){vec2 p=vec2(u.x*2.-1.,u.y);p.x+=(n(vec2(p.x*2.+s,u.y*3.-t*2.6))-.5)*
   // bare trees in town, black pines all round
   const branch = (k, x, y, z, l, r, rx, rz, n) => { const q = new T.Quaternion().setFromEuler(new T.Euler(rx, 0, rz)), d = new T.Vector3(0, l, 0).applyQuaternion(q), g = new T.CylinderGeometry(r * .62, r, l, 6).translate(0, l / 2, 0).applyQuaternion(q); k.add('#2b241e', g, x, y, z); if (n) for (let i = 0; i < 3; i++) branch(k, x + d.x * (.72 + i * .13), y + d.y * (.72 + i * .13), z + d.z * (.72 + i * .13), l * (.55 + rnd() * .2), r * .55, rx + (rnd() - .5) * 1.7, rz + (rnd() - .5) * 1.7, n - 1); };
   for (const [x, z, s] of TREES) branch(kit, x, 0, z, 2.6 * s, .24 * s, 0, .05, 3);
-  { const k = new Kit(); k.rod('#1c1712', .14, .2, 1.6, 0, .8, 0, 6); for (let i = 0; i < 4; i++) k.add(i % 2 ? '#101a14' : '#14201a', new T.ConeGeometry(1.75 - i * .38, 2.6, 7), 0, 2.2 + i * 1.45, 0, { ry: i }); const N = low ? 110 : 190, trees = new T.InstancedMesh(k.geometry(), new T.MeshLambertMaterial({ vertexColors: true }), N), M = new T.Matrix4(); for (let i = 0; i < N; i++) { const a = i / N * PI * 2 * 3, r = 39 + (i % 3) * 5 + rnd() * 4, far = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), s = .95 + rnd() * .8; M.compose(new T.Vector3(Math.cos(a) * r / far, 0, Math.sin(a) * r / far), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), rnd() * 6), new T.Vector3(s, s * (.9 + rnd() * .5), s)); trees.setMatrixAt(i, M); } trees.frustumCulled = false; scene.add(trees); }
+  { const k = new Kit(); k.rod('#1c1712', .14, .2, 1.6, 0, .8, 0, 6); for (let i = 0; i < 4; i++) k.add(i % 2 ? '#101a14' : '#14201a', new T.ConeGeometry(1.75 - i * .38, 2.6, 7), 0, 2.2 + i * 1.45, 0, { ry: i }); const N = low ? 110 : 190, trees = new T.InstancedMesh(k.geometry(), new T.MeshLambertMaterial({ vertexColors: true }), N), M = new T.Matrix4(); for (let i = 0; i < N; i++) { const a = i / N * PI * 2 * 3, r = 39 + (i % 3) * 5 + rnd() * 4, far = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), s = .95 + rnd() * .8; M.compose(new T.Vector3(Math.cos(a) * r / far, 0, Math.sin(a) * r / far), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), rnd() * 6), new T.Vector3(s, s * (.9 + rnd() * .5), s)); trees.setMatrixAt(i, M); } trees.frustumCulled = false; roundOnly.add(trees); }
+  kit = original;
   // the fence round the town: posts and wire
   for (let i = -HALF; i <= HALF; i += 3) for (const e of [-1, 1]) kit.box('#3f3527', .16, 2.4, .16, i, 1.2, e * (HALF - .3)).box('#3f3527', .16, 2.4, .16, e * (HALF - .3), 1.2, i); for (const y of [.6, 1.3, 2]) for (const e of [-1, 1]) kit.box('#4a4136', HALF * 2, .11, .05, 0, y, e * (HALF - .3)).box('#4a4136', .05, .11, HALF * 2, e * (HALF - .3), y, 0);
 
-  const town = new T.Mesh(kit.geometry(), townPaint()); town.castShadow = town.receiveShadow = true; scene.add(town); scene.add(new T.Mesh(glow.geometry(), new T.MeshBasicMaterial({ vertexColors: true })));
+  const paint = townPaint(), lights = new T.MeshBasicMaterial({ vertexColors: true });
+  for (const [parts, lit, parent] of [[core, coreGlow, scene], [original, originalGlow, roundOnly]]) {
+    const town = new T.Mesh(parts.geometry(), paint);
+    town.castShadow = town.receiveShadow = true;
+    parent.add(town, new T.Mesh(lit.geometry(), lights));
+  }
 
   // boards that say what you can buy
   const icons = { shotgun: ['SHOTGUN', '#ffb14a'], rifle: ['RIFLE', '#ff7b5a'], ammo: ['AMMO', '#7fd6ff'], health: ['TOUGHER', '#8dff9a'] }, boards = SHOPS.map((s) => { const [word, color] = icons[s.kind], t = canvasTex(512, 256, (g) => { g.fillStyle = '#0b0f10'; g.fillRect(0, 0, 512, 256); g.strokeStyle = color; g.lineWidth = 10; g.strokeRect(12, 12, 488, 232); g.fillStyle = color; g.textAlign = 'center'; g.font = '900 88px "Arial Narrow",Impact,sans-serif'; g.fillText(word, 256, 122, 440); g.font = '700 62px "Arial Narrow",Arial,sans-serif'; g.fillStyle = '#f2ead6'; g.fillText(s.cost + ' points', 256, 206, 440); }), m = new T.Mesh(new T.BoxGeometry(1.5, .75, .06), [0, 1, 2, 3, 4, 5].map((i) => new T.MeshBasicMaterial(i === 4 ? { map: t } : { color: '#15191a' }))); m.position.set(s.x, 1.75, s.z); m.rotation.y = s.yaw; scene.add(m); const post = new T.Mesh(new T.BoxGeometry(.09, 1.5, .09), new T.MeshLambertMaterial({ color: '#4a3a28' })); post.position.set(s.x, .75, s.z); scene.add(post); return m; });
@@ -111,7 +122,7 @@ void main(){vec3 e=normalize(d),m=normalize(vec3(.45,.42,-.79));float y=max(e.y,
   const ambient = new T.HemisphereLight('#8fb0d6', '#2c3226', 1.9); scene.add(ambient); const moon = new T.DirectionalLight('#a9c4ff', 2.1); moon.castShadow = !low; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; scene.add(moon, moon.target);
   const nightFog = new T.Color(FOG), dayFog = new T.Color('#9fb6c4');
   const moonColor = new T.Color('#a9c4ff'), sunColor = new T.Color('#fff0cc');
-  return { boards, step(t, p, daylight = 0) {
+  return { boards, roundOnly, step(t, p, daylight = 0) {
     uniforms.t.value = t;
     uniforms.daylight.value = daylight;
     ambient.intensity = 1.9 + daylight * .65;

@@ -1,7 +1,7 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
-import { GUNS, KINDS, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS } from './rules.js';
-import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES } from './plan.js';
+import { GUNS, KINDS, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS, CLAIM_LIMITS, claimRequirements } from './rules.js';
+import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES, BUILDINGS, DISTRICT_SPAWNS, insideBuilding } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
@@ -13,10 +13,15 @@ import { escapeText, profile, legacyProfile, readCampaigns, writeCampaigns } fro
 import { campaignMenu } from './campaign-menu.js';
 import { trainIntro, TRAIN_END } from './train.js';
 import { character } from './characters.js';
+import { districts } from './districts.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, touch = matchMedia('(pointer: coarse)').matches, EYE = 1.66, MAX = touch ? 16 : 24;
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: !touch, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.25; R.shadowMap.enabled = !touch; R.shadowMap.type = T.PCFShadowMap; R.autoClear = false; let ratio = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75);
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, .08, 220); cam.rotation.order = 'YXZ'; const town = buildTown(scene, { low: touch }), solids = townSolids(), field = new Field(solids), horde = new Zombies(scene, MAX + 14, touch), arms = new Arms(), input = new Input($('view'));
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, .08, 280);
+cam.rotation.order = 'YXZ';
+const town = buildTown(scene, { low: touch }), roundSolids = townSolids(), roundField = new Field(roundSolids);
+let solids = roundSolids, field = roundField, campaignTerrain = null;
+const horde = new Zombies(scene, MAX + 14, touch), arms = new Arms(), input = new Input($('view'));
 const torch = new T.SpotLight('#fff0cf', 22, 42, .56, .75, .85); scene.add(torch, torch.target); const burst = new T.PointLight('#ffb35a', 0, 15, 1.6); scene.add(burst);
 const save = { get best() { try { return JSON.parse(localStorage.getItem('deadwick.best')) || null; } catch { return null; } }, set best(v) { try { localStorage.setItem('deadwick.best', JSON.stringify(v)); } catch { /* no storage */ } } };
 const updateMarkers = siteMarkers(scene);
@@ -37,24 +42,45 @@ let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, 
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
 let elapsed = 0, clock = worldClock(0), leader = null;
 let campaignSlot = null, intro = null, introTime = 0, encounter = 0, autosave = 0, retirement = null;
+let claims = new Set(), infestations = new Set(), activated = new Set();
 const companions = new Map();
 const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).innerHTML = text; } }, say = (big, small = '') => { const e = $('say'); e.innerHTML = escapeText(big) + (small ? `<small>${escapeText(small)}</small>` : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
 const enter = (s) => { state = s; body.className = (s === 'play' ? '' : s) + (input.mode === 'touch' ? ' touching' : ''); input.on = s === 'play'; $('community-panel').hidden = s !== 'manage'; $('campaign-screen').hidden = s !== 'campaign'; $('intro').hidden = s !== 'intro'; $('community').setAttribute('aria-expanded', s === 'manage'); if (s !== 'play') { input.release(); document.exitPointerLock?.(); } }, own = () => me.own[me.gun];
 
-const atBase = () => !!base && distanceTo(me, base) <= COMMUNITY.homeRange;
+const atBase = () => !!base && (distanceTo(me, base) <= COMMUNITY.homeRange || base.type && insideBuilding(base, me));
 const livingCount = () => roster.filter((member, index) => (index === active ? me.health : member.health) > 0).length;
 const availableCaches = () => CACHES.filter((cache) => !looted.has(cache.id));
 const nearest = (places) => places.reduce((best, place) => !best || distanceTo(me, place) < distanceTo(me, best) ? place : best, null);
-const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement });
+const buildings = () => campaignSlot === null ? [] : BUILDINGS;
+const locations = () => [...BASES, ...CACHES, ...buildings(), ...factions.groups.map(({ site }) => site)];
+const occupying = (site) => factions.groups.find((group) => group.post === site && group.people.some((person) => person.health > 0));
+const siteStatus = (site) => claims.has(site.id) ? 'Claimed' : occupying(site) ? 'Occupied' : infestations.has(site.id) ? 'Infested' : 'Unclaimed';
+const strength = () => livingCount() + level + (leader === null ? 0 : 1) + roster.filter((member, index) => {
+  const survivor = index === active ? me : member;
+  return survivor.health > 0 && (survivor.own.rifle || survivor.own.shotgun);
+}).length;
+const requirements = (site) => claimRequirements(site, { level, living: livingCount(), strength: strength(), count: claims.size });
+const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement, buildings: buildings(), claims, siteStatus, requirements, strength: strength() });
+
+function setTerrain(expanded) {
+  if (expanded && !campaignTerrain) {
+    const terrain = townSolids(true);
+    campaignTerrain = { solids: terrain, field: new Field(terrain), visuals: districts(scene) };
+  }
+  solids = expanded ? campaignTerrain.solids : roundSolids;
+  field = expanded ? campaignTerrain.field : roundField;
+  factions.setTerrain(solids);
+}
 
 function snapshot() {
   const { x, z, yaw, pitch, points, kills, heads } = me;
   return {
     roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own } : member),
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
+    claims: [...claims], infestations: [...infestations], activated: [...activated],
     elapsed, leader, encounter, player: { x, z, yaw, pitch, points, kills, heads }, ended: state === 'over',
-    zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look }) => ({ kind, x, z, health, yaw, size, rise, look })),
-    factions: factions.groups.map(({ trust, lastAid, people }) => ({ trust, lastAid, people: people.map(({ x, z, health }) => ({ x, z, health })) })),
+    zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look, siteId }) => ({ kind, x, z, health, yaw, size, rise, look, siteId })),
+    factions: factions.groups.map(({ trust, lastAid, people, post }) => ({ trust, lastAid, post: post?.id, people: people.map(({ x, z, health }) => ({ x, z, health })) })),
   };
 }
 function checkpoint(data = readCampaigns()) {
@@ -76,8 +102,11 @@ function restore(data) {
   ({ active, supplies, level, elapsed, leader, encounter } = data);
   clock = worldClock(elapsed);
   looted = new Set(data.looted);
-  base = BASES.find((site) => site.id === data.base) ?? null;
-  tracked = [...BASES, ...CACHES, ...factions.groups.map(({ site }) => site)].find((site) => site.id === data.tracked) ?? base ?? nearest(BASES);
+  base = [...BASES, ...BUILDINGS].find((site) => site.id === data.base) ?? null;
+  claims = new Set(data.claims ?? (base ? [base.id] : []));
+  infestations = new Set(data.infestations ?? infestations);
+  activated = new Set(data.activated ?? []);
+  tracked = locations().find((site) => site.id === data.tracked) ?? base ?? nearest(BASES);
   for (const member of roster) {
     for (const [gun, ammo] of Object.entries(member.own)) if (ammo.spare === null && GUNS[gun].spare === Infinity) ammo.spare = Infinity;
   }
@@ -92,7 +121,12 @@ function restore(data) {
   factions.groups.forEach((group, i) => {
     const stored = data.factions[i];
     group.trust = stored.trust; group.lastAid = stored.lastAid;
-    group.people.forEach((person, j) => Object.assign(person, stored.people[j]));
+    if (data.claims) {
+      factions.station(group, BUILDINGS.find((site) => site.id === stored.post) ?? null, false);
+      group.people.forEach((person, j) => Object.assign(person, stored.people[j]));
+    } else {
+      group.people.forEach((person, j) => { person.health = stored.people[j].health; });
+    }
   });
   autosave = elapsed + CAMPAIGN.autosaveGap;
 }
@@ -182,7 +216,7 @@ $('community-panel').addEventListener('keydown', (event) => {
 $('community-panel').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (state !== 'manage' || !button || button.disabled) return;
-  const { survivor, manage, track, aid, retire, leader: appointment } = button.dataset;
+  const { survivor, manage, track, aid, retire, release, leader: appointment } = button.dataset;
   if (retire !== undefined) {
     const index = Number(retire), member = roster[index];
     if (campaignSlot === null || index === active || !member || member.health <= 0 || member.infectedUntil !== null) return;
@@ -208,7 +242,9 @@ $('community-panel').addEventListener('click', (event) => {
     selectSurvivor(Number(survivor));
     $('community-status').textContent = `Now controlling ${me.name}.`;
   } else if (track) {
-    tracked = [...(base ? [base] : BASES), ...availableCaches(), ...factions.groups.map((group) => group.site)].find((place) => place.id === track);
+    tracked = locations().find((place) => place.id === track);
+  } else if (release && base?.id !== release) {
+    claims.delete(release);
   } else if (appointment) {
     leader = active;
     $('community-status').textContent = `${me.name} appointed camp leader.`;
@@ -235,7 +271,7 @@ $('community-panel').addEventListener('click', (event) => {
       play('buy');
     }
   }
-  if (survivor !== undefined || manage || track || aid || appointment) {
+  if (survivor !== undefined || manage || track || aid || appointment || release) {
     retirement = null;
     checkpoint();
     refreshCommunity();
@@ -256,6 +292,7 @@ function menuText() {
 }
 function begin(crew) {
   horde.clear();
+  setTerrain(campaignSlot !== null);
   for (const model of companions.values()) model.dispose();
   companions.clear();
   for (const d of drops.splice(0)) scene.remove(d.g);
@@ -273,6 +310,14 @@ function begin(crew) {
   encounter = CAMPAIGN.firstEncounter;
   autosave = CAMPAIGN.autosaveGap;
   factions.reset();
+  claims = new Set();
+  activated = new Set();
+  infestations = new Set(buildings().filter((site, i) => i % 3 !== 0).map((site) => site.id));
+  if (campaignSlot !== null) for (const [i, id] of ['north-chapel', 'courier', 'loading'].entries()) {
+    const post = BUILDINGS.find((site) => site.id === id);
+    factions.station(factions.groups[i], post);
+    infestations.delete(id);
+  }
   communityTab(false);
   looted = new Set();
   Object.assign(me, roster[active], { x: 3, z: 9, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, points: 0, cool: 0, reload: 0, kills: 0, heads: 0, shake: 0, bloom: 0, walk: 0, speed: 0, held: false });
@@ -307,7 +352,14 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 
 const earn = (p) => { me.points += p; gained += p; gainT = 1.2; }, panTo = (x, z) => { const a = Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw; return -Math.sin(a) * .8; };
 function nextWave() { n++; const w = wave(n); queue = w.list; health = w.health; pace = w.pace; gap = w.gap; next = .4; say(`Wave ${n}`, n === 3 ? 'Some of them can run' : n === 5 ? 'Something big is with them' : `${queue.length} of them`); play('wave'); }
-function spawn(kind) { const far = SPAWNS.map((s) => [s, Math.hypot(s[0] - me.x, s[1] - me.z)]).filter(([, d]) => d > 11).sort((a, b) => a[1] - b[1]).slice(0, 7), [s] = far[Math.floor(Math.random() * far.length)]; return horde.add(kind, s[0] + (Math.random() - .5) * 2.4, s[1] + (Math.random() - .5) * 2.4, health, pace); }
+function spawn(kind) {
+  const spawns = campaignSlot === null ? SPAWNS : DISTRICT_SPAWNS;
+  const far = spawns.map((s) => [s, Math.hypot(s[0] - me.x, s[1] - me.z)]).filter(([, d]) => d > 11).sort((a, b) => a[1] - b[1]).slice(0, 7);
+  const [s] = far[Math.floor(Math.random() * far.length)];
+  const position = { x: s[0] + (Math.random() - .5) * 2.4, z: s[1] + (Math.random() - .5) * 2.4 };
+  if (campaignSlot !== null) push(position, .42, solids);
+  return horde.add(kind, position.x, position.z, health, pace);
+}
 
 function hurt(z, damage = z.damage, bite = true) {
   if (state !== 'play' || regroup > 0 || bite && distanceTo(me, z) > 2.6) return;
@@ -354,6 +406,16 @@ function advanceWorld(dt) {
     supplies += delivered;
     if (delivered) say('', `Allied deliveries · +${delivered} supplies`);
     if (campaignSlot !== null && base && leader !== null) supplies += CAMPAIGN.leaderSupplies * (clock.day - previousDay);
+    if (campaignSlot !== null) {
+      supplies += Math.max(0, claims.size - 1) * (clock.day - previousDay);
+      for (const group of factions.groups) {
+        if (!group.people.some((person) => person.health > 0) || (group.post && (clock.day % 3 !== 0 || distanceTo(me, group.post) < 25))) continue;
+        const candidates = BUILDINGS.filter((site) => siteStatus(site) === 'Unclaimed' && distanceTo(me, site) > 24);
+        if (candidates.length) factions.station(group, candidates[(clock.day + factions.groups.indexOf(group) * 7) % candidates.length]);
+      }
+      const vacant = BUILDINGS.filter((site) => siteStatus(site) === 'Unclaimed' && distanceTo(me, site) > 25);
+      if (vacant.length) infestations.add(vacant[clock.day % vacant.length].id);
+    }
   }
   for (const [index, member] of roster.entries()) {
     if (index === active || member.health <= 0 || member.infectedUntil === null || elapsed < member.infectedUntil) continue;
@@ -415,14 +477,60 @@ function buy(s) {
 }
 const fill = () => { for (const [k, a] of Object.entries(me.own)) { a.spare = GUNS[k].spare; a.clip = GUNS[k].clip; } };
 
+function infestBuildings() {
+  for (const site of BUILDINGS) {
+    if (!infestations.has(site.id)) continue;
+    if (activated.has(site.id)) {
+      if (!horde.list.some((zombie) => zombie.health > 0 && zombie.siteId === site.id)) {
+        infestations.delete(site.id);
+        activated.delete(site.id);
+      }
+      continue;
+    }
+    if (distanceTo(me, site) > 17 || horde.alive >= MAX - 2) continue;
+    const count = site.tier;
+    for (let i = 0; i < count; i++) {
+      const position = push({ x: site.cx + (i - 1) * 1.7, z: site.cz - site.door * site.d * .28 }, .42, solids);
+      const zombie = horde.add(i === 2 ? 'runner' : 'walker', position.x, position.z, 65, .93);
+      if (zombie) Object.assign(zombie, { siteId: site.id, rise: 1 });
+    }
+    activated.add(site.id);
+  }
+}
+function claimBuilding(building) {
+  const occupant = occupying(building);
+  if (occupant) factions.station(occupant, null);
+  claims.add(building.id);
+  const first = !base;
+  if (first) base = building;
+  tracked = building;
+  say(first ? 'Base claimed' : 'Outpost claimed', building.name);
+  play('buy');
+  checkpoint();
+}
+
 function interact(use) {
   const cache = CACHES.find((place) => !looted.has(place.id) && distanceTo(me, place) < COMMUNITY.cacheRange);
   const site = !base && BASES.find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
-  const home = base && distanceTo(me, base) < COMMUNITY.claimRange;
+  const interior = buildings().find((building) => insideBuilding(building, me));
+  const home = base && (base === interior || distanceTo(me, base) < COMMUNITY.claimRange);
   const shop = SHOPS.find((place) => distanceTo(me, place) < 2.3);
+  const building = buildings().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
   const key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
   let prompt = '', action = 'Use', blocked = false;
-  if (cache) {
+  if (interior && !looted.has(interior.id) && distanceTo(me, interior.loot) < COMMUNITY.cacheRange) {
+    const found = interior.stock + (me.trait.scavenging ?? 0);
+    prompt = `Loot ${interior.name} <b>+${found} supplies</b>`;
+    action = 'Loot';
+    if (use) {
+      looted.add(interior.id);
+      supplies += found;
+      earn(interior.stock * 55);
+      say('', `Recovered ${found} supplies and equipment to trade`);
+      play('take');
+      checkpoint();
+    }
+  } else if (cache) {
     const found = cache.supplies + (me.trait.scavenging ?? 0);
     prompt = `Scavenge ${cache.name} <b>+${found} supplies</b>`;
     action = 'Scavenge';
@@ -440,10 +548,21 @@ function interact(use) {
     action = 'Claim';
     if (use && !blocked) {
       base = site;
+      if (campaignSlot !== null) claims.add(site.id);
       tracked = nearest(availableCaches()) ?? base;
       say('Base claimed', `${base.name} · Open Community to manage it`);
       play('buy');
+      checkpoint();
     }
+  } else if (building && !claims.has(building.id)) {
+    const occupant = occupying(building);
+    const needs = requirements(building);
+    if (infestations.has(building.id) || horde.list.some((zombie) => zombie.health > 0 && insideBuilding(building, zombie))) needs.unshift('clear the infected');
+    if (occupant && factionStanding(occupant.trust) !== 'Allied') needs.unshift(`${occupant.site.name} occupies it`);
+    blocked = needs.length > 0;
+    prompt = blocked ? `${building.name} · ${needs.join(' · ')}` : `Claim ${building.name}`;
+    action = 'Claim';
+    if (use && !blocked) claimBuilding(building);
   } else if (home) {
     prompt = `Manage ${base.name}`;
     action = 'Manage';
@@ -483,8 +602,11 @@ function waves(dt) { if (pause > 0) { pause -= dt; if (pause <= 0) nextWave(); r
 
 function hud(dt) {
   set('destination', tracked ? tracked.name : 'Explore the town');
-  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'}` : '');
-  const heading = tracked ? Math.atan2(tracked.x - me.x, me.z - tracked.z) + me.yaw : 0;
+  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.type ? siteStatus(tracked) : tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'}` : '');
+  const interior = buildings().find((building) => insideBuilding(building, me));
+  set('building-status', interior ? `${interior.name} · ${looted.has(interior.id) ? 'Looted' : 'Supplies inside'}` : '');
+  const target = tracked === interior && tracked?.loot && !looted.has(tracked.id) ? tracked.loot : tracked;
+  const heading = target ? Math.atan2(target.x - me.x, me.z - target.z) + me.yaw : 0;
   $('bearing').style.transform = `rotate(${heading}rad)`;
   set('clock', `Day ${clock.day} · ${clock.clock} · ${clock.phase}`);
   set('community', `<span>${escapeText(me.name)} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>C</kbd>`);
@@ -535,6 +657,7 @@ function step(dt) {
     if (state === 'play') {
       if (campaignSlot === null) waves(dt);
       else {
+        infestBuildings();
         if (elapsed >= encounter) {
           health = 65 + (clock.day - 1) * 4;
           pace = clock.light < .25 ? 1.12 : .9;
@@ -592,6 +715,9 @@ function drawCompanions() {
 function draw() {
   if (state === 'intro') { intro.frame(R, introTime, cam.aspect); return; }
   const fieldVisible = state !== 'menu' && state !== 'campaign';
+  const expanded = campaignSlot !== null && fieldVisible;
+  town.roundOnly.visible = !expanded;
+  campaignTerrain?.visuals.show(expanded, looted, siteStatus);
   drawCompanions();
   updateMarkers({ visible: fieldVisible, base, looted, time });
   factions.draw(fieldVisible);
@@ -604,5 +730,5 @@ let slowFor = 0, manual = false; function tick(t) { requestAnimationFrame(tick);
 size(); arms.show('pistol'); enter('menu'); menuText(); addEventListener('pointerdown', () => { if (state !== 'play') setTimeout(menuText); }); requestAnimationFrame(tick);
 /** For the tests: look at the game, or run it by hand. */
 const testWorld = () => ({ elapsed, clock, leader, groups: factions.groups.map(({ site, trust }) => ({ id: site.id, trust })) });
-window.DW = { me, horde, field, solids, input, cam, R, wave: () => n, state: () => state, go, stop, draw, bare: () => { town.step(time, cam.position); R.clear(); R.render(scene, cam); }, manual: (on) => (manual = on), step, spawnAt: (k, x, z, h = 80) => { const o = horde.add(k, x, z, h, 1); if (o) o.rise = 1; return o; }, skip: (to) => { horde.clear(); queue = []; n = to - 1; pause = .01; }, buy: (k) => buy(SHOPS.find((s) => s.kind === k)), hold: () => { pause = 1e9; queue = []; }, drop };
+window.DW = { me, horde, get field() { return field; }, get solids() { return solids; }, input, cam, R, wave: () => n, state: () => state, go, stop, draw, bare: () => { town.step(time, cam.position); R.clear(); R.render(scene, cam); }, manual: (on) => (manual = on), step, spawnAt: (k, x, z, h = 80) => { const o = horde.add(k, x, z, h, 1); if (o) o.rise = 1; return o; }, skip: (to) => { horde.clear(); queue = []; n = to - 1; pause = .01; }, buy: (k) => buy(SHOPS.find((s) => s.kind === k)), hold: () => { pause = 1e9; queue = []; }, drop };
 Object.assign(window.DW, { world: testWorld, advanceWorld });

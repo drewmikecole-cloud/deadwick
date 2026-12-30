@@ -1,6 +1,23 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor, worldClock, DAY_SECONDS, INFECTION_SECONDS } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES, FACTIONS } from '../public/js/plan.js';
+import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor, worldClock, DAY_SECONDS, INFECTION_SECONDS, claimRequirements } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES, FACTIONS, BUILDINGS, DISTRICT_HALF } from '../public/js/plan.js';
 const town = solids(), field = new Field(town);
+test('Community interiors and their loot are reachable from the original town', () => {
+  const terrain = solids(true), expanded = new Field(terrain);
+  expanded.aim(3, 9);
+  assert.equal(expanded.n, DISTRICT_HALF * 2);
+  assert.ok(push({ x: 72, z: 0 }, .38, terrain).x > HALF);
+  assert.ok(push({ x: 72, z: 0 }, .38, town).x < HALF);
+  for (const { name, x, z, loot } of BUILDINGS) {
+    assert.ok(expanded.dist[expanded.cell(x, z)] >= 0, `${name} entrance`);
+    assert.ok(expanded.dist[expanded.cell(loot.x, loot.z)] >= 0, `${name} loot`);
+    assert.deepEqual(push({ ...loot }, .38, terrain), loot, name);
+  }
+});
+test('claim limits and site requirements are evaluated separately', () => {
+  const hospital = BUILDINGS.find(({ id }) => id === 'clinic');
+  assert.deepEqual(claimRequirements(hospital, { level: 0, living: 3, strength: 3, count: 1 }), ['claim limit reached', 'level 3', '5 survivors', '8 strength']);
+  assert.deepEqual(claimRequirements(hospital, { level: 2, living: 5, strength: 8, count: 5 }), []);
+});
 test('shelters, caches and faction outposts have clear, reachable ground', () => {
   field.aim(3, 9);
   for (const { x, z, id } of [...BASES, ...CACHES, ...FACTIONS]) {

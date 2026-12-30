@@ -101,6 +101,28 @@ try {
     DW.input.pressed.add('community'); DW.step(1 / 60);
   });
   assert.match(await campaign.locator('#base').textContent(), /Crossroads Camp/);
+  assert.match(await campaign.locator('#community-summary').textContent(), /1\/1 claims/);
+  assert.match(await campaign.locator('#locations').textContent(), /Northgate Hospital/);
+  assert.match(await campaign.locator('#factions').textContent(), /Occupies Westbank Freight Warehouse/);
+  await campaign.locator('#resume').click();
+  await campaign.evaluate(async () => {
+    const { BUILDINGS } = await import('./js/plan.js');
+    const loot = BUILDINGS.find((site) => site.id === 'old-diner').loot;
+    Object.assign(DW.me, loot);
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+    Object.assign(DW.me, { x: 3, z: -4 });
+    DW.input.pressed.add('community'); DW.step(1 / 60);
+  });
+  await campaign.getByRole('button', { name: /Upgrade to Infirmary/ }).click();
+  await campaign.locator('#resume').click();
+  await campaign.evaluate(async () => {
+    const { BUILDINGS } = await import('./js/plan.js');
+    const cottage = BUILDINGS.find((site) => site.id === 'old-home-0');
+    Object.assign(DW.me, { x: cottage.x, z: cottage.z });
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+    DW.input.pressed.add('community'); DW.step(1 / 60);
+  });
+  assert.match(await campaign.locator('#community-summary').textContent(), /2\/3 claims/);
   await campaign.locator('[data-retire="1"]').click();
   await campaign.getByRole('button', { name: 'Confirm Retirement' }).click();
   assert.match(await campaign.locator('#community-status').textContent(), /Legacy Pool/);
@@ -115,6 +137,10 @@ try {
   await campaign.getByRole('button', { name: 'Back', exact: true }).click();
   await campaign.getByRole('button', { name: 'Continue Save 1', exact: true }).click();
   assert.deepEqual(await campaign.evaluate(() => [DW.state(), DW.me.name, DW.me.look.outfit, DW.me.own.pistol.spare === Infinity]), ['play', 'Rook <Signal>', 1, true]);
+  await campaign.evaluate(() => { DW.input.pressed.add('community'); DW.step(1 / 60); });
+  assert.match(await campaign.locator('#community-summary').textContent(), /2\/3 claims/);
+  assert.match(await campaign.locator('#locations').textContent(), /Crossroads Diner.*Looted/s);
+  await campaign.locator('#resume').click();
   await campaign.evaluate(() => {
     for (let i = 0; i < 250; i++) DW.step(1 / 60);
     DW.me.infectedUntil = DW.world().elapsed;

@@ -34,6 +34,15 @@ export const COMMUNITY = {
 
 export const DAY_SECONDS = 90, INFECTION_SECONDS = DAY_SECONDS * 2;
 export const CAMPAIGN = { firstEncounter: 12, roamingGap: 13, darkGap: 8, maxRoamers: 6, leaderSupplies: 2, autosaveGap: 5 };
+export const CLAIM_LIMITS = [1, 3, 6];
+export function claimRequirements(site, { level, living, strength, count }) {
+  const needs = [];
+  if (count >= CLAIM_LIMITS[level]) needs.push('claim limit reached');
+  if (level + 1 < site.tier) needs.push(`level ${site.tier}`);
+  if (living < site.members) needs.push(`${site.members} survivors`);
+  if (strength < site.strength) needs.push(`${site.strength} strength`);
+  return needs;
+}
 export const DIPLOMACY = { aidCost: 2, aidTrust: 25, hostileTrust: -25, alliedTrust: 50, attackPenalty: 35, dailySupplies: 2 };
 export const HUMANS = { health: 90, damage: 9, range: 19, notice: 21, speed: 2.55, shotDelay: 2.5, radius: .28 };
 export function worldClock(elapsed) {
@@ -78,7 +87,8 @@ export function push(p, r, solids) {
     const out = [p.x - s.x0, s.x1 - p.x, p.z - s.z0, s.z1 - p.z], k = out.indexOf(Math.min(...out)); // right inside: the nearest side
     if (k === 0) p.x = s.x0 - r; else if (k === 1) p.x = s.x1 + r; else if (k === 2) p.z = s.z0 - r; else p.z = s.z1 + r;
   }
-  p.x = Math.max(-HALF + r + .6, Math.min(HALF - r - .6, p.x)); p.z = Math.max(-HALF + r + .6, Math.min(HALF - r - .6, p.z)); return p;
+  const bound = (solids.half ?? HALF) - r - .6;
+  p.x = Math.max(-bound, Math.min(bound, p.x)); p.z = Math.max(-bound, Math.min(bound, p.z)); return p;
 }
 /** How far along the ray it meets the box, or Infinity. */
 export function rayBox(o, d, s) {
@@ -107,11 +117,20 @@ export function clear(ax, az, bx, bz, solids, r = .42) {
 
 /** Which way to walk from every square metre of the town to reach one spot. */
 export class Field {
-  constructor(solids, n = HALF * 2) {
-    this.n = n; this.dist = new Int16Array(n * n); this.queue = new Int32Array(n * n); this.free = new Uint8Array(n * n); this.at = -1;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i + .5 - HALF, z = j + .5 - HALF, edge = Math.min(i, j, n - 1 - i, n - 1 - j); this.free[j * n + i] = edge > 0 && !solids.some((s) => Math.hypot(x - Math.max(s.x0, Math.min(s.x1, x)), z - Math.max(s.z0, Math.min(s.z1, z))) < .4) ? 1 : 0; }
+  constructor(solids, n = (solids.half ?? HALF) * 2) {
+    this.n = n; this.half = n / 2; this.dist = new Int32Array(n * n); this.queue = new Int32Array(n * n); this.free = new Uint8Array(n * n).fill(1); this.at = -1;
+    for (let i = 0; i < n; i++) this.free[i] = this.free[n * (n - 1) + i] = this.free[i * n] = this.free[i * n + n - 1] = 0;
+    // Rasterize collision rectangles locally instead of scanning every wall for each cell.
+    for (const wall of solids) {
+      const low = (value) => Math.max(1, Math.floor(value + this.half - .9));
+      const high = (value) => Math.min(n - 2, Math.ceil(value + this.half + .4));
+      for (let j = low(wall.z0); j <= high(wall.z1); j++) for (let i = low(wall.x0); i <= high(wall.x1); i++) {
+        const x = i + .5 - this.half, z = j + .5 - this.half;
+        if (Math.hypot(x - Math.max(wall.x0, Math.min(wall.x1, x)), z - Math.max(wall.z0, Math.min(wall.z1, z))) < .4) this.free[j * n + i] = 0;
+      }
+    }
   }
-  cell(x, z) { const c = (v) => Math.max(0, Math.min(this.n - 1, Math.floor(v + HALF))); return c(z) * this.n + c(x); }
+  cell(x, z) { const c = (v) => Math.max(0, Math.min(this.n - 1, Math.floor(v + this.half))); return c(z) * this.n + c(x); }
   /** The nearest free cell to this one, as you can stand closer to a wall than a cell's middle. */
   near(c) { if (this.free[c]) return c; const { n } = this, i = c % n, j = (c - i) / n; for (let r = 1; r < 4; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < n && y < n && this.free[y * n + x]) return y * n + x; } return c; }
   aim(x, z) {
@@ -122,6 +141,6 @@ export class Field {
   way(x, z, out) {
     const { n, dist } = this, own = this.near(this.cell(x, z)), here = dist[own]; let to = own, best = here; out.x = out.z = 0; if (here < 0) return out;
     if (this.free[this.cell(x, z)]) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const e = own + b * n + a; if (dist[e] >= 0 && dist[e] < best && (!a || !b || dist[own + a] >= 0 && dist[own + b * n] >= 0)) { best = dist[e]; to = e; } }
-    out.x = to % n + .5 - HALF - x; out.z = Math.floor(to / n) + .5 - HALF - z; const l = Math.hypot(out.x, out.z) || 1; out.x /= l; out.z /= l; return out; // to the middle of the next square, so that corners are never cut
+    out.x = to % n + .5 - this.half - x; out.z = Math.floor(to / n) + .5 - this.half - z; const l = Math.hypot(out.x, out.z) || 1; out.x /= l; out.z /= l; return out; // to the middle of the next square, so that corners are never cut
   }
 }
