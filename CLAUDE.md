@@ -1,4 +1,4 @@
-# Working on Deadwick
+# Working on Lost Hope
 
 Static browser game in `public/`, without a build step. Published by GitHub Pages from `main` through `.github/workflows/deploy.yml`. See README.md for which file holds what.
 

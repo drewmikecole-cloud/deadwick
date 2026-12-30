@@ -1,6 +1,6 @@
-# Deadwick
+# Lost Hope
 
-A 3D zombie survival game for the browser. Night has fallen on the small town of Deadwick, and the dead come in waves. See how many you can last.
+A first-person zombie survival and community management game for the browser. Bring three randomly generated survivors into an overrun town and build a base that can hold out against the dead.
 
 Play: https://drewmikecole-cloud.github.io/deadwick/
 
@@ -9,9 +9,12 @@ Play: https://drewmikecole-cloud.github.io/deadwick/
 Use a keyboard and mouse, a controller, or your thumbs on a phone. The menu shows the controls.
 
 - Hits and kills earn points, and headshots earn more. Spend them at the glowing boards on a shotgun, a rifle, ammo or more health.
+- Follow the HUD marker to Crossroads Camp or the Motor Pool. Approach a shelter and interact to claim it after clearing nearby zombies.
+- Scavenge supply caches and clear waves to earn supplies. At your base, spend them on an Infirmary, then a Watchtower. Each upgrade adds a bed for a new recruit.
+- Open Community with **C**, **View / Select** on a controller, or the on-screen button. Track locations and switch to any living survivor. The squad travels together, and each survivor keeps their own health, trait, weapons, and ammo. You lose the run when the last survivor dies.
 - Runners join from wave 3 and brutes from wave 5.
 - Some of the dead drop something useful.
-- Your best score is kept in your own browser. The game has no accounts and sends nothing anywhere.
+- Community progress lasts for the current run. Your best score and sound preference are kept in your browser.
 
 ## Working on it
 
@@ -23,12 +26,13 @@ There is no build step; `public/` is the whole site.
 
 | File in `public/js/` | What it holds |
 |---|---|
-| `rules.js` | Guns, kinds of zombie, waves, collisions, bullets and path finding. No drawing. |
-| `plan.js` | The map: houses, shops, and where the dead rise |
+| `rules.js` | Combat, pathfinding, survivor traits and base progression |
+| `plan.js` | The town, shops, shelters, supply caches and zombie spawn points |
 | `kit.js`, `town.js` | Shapes and materials, and the town built from them |
 | `zombies.js`, `arms.js` | The dead, and the guns in your hands |
 | `sound.js`, `input.js` | Sounds, and keyboard, mouse, controller and touch |
 | `main.js` | The game itself |
+| `community.js` | Community panel and in-world site markers |
 
 Every push to `main` is tested and then published by GitHub Pages.
 

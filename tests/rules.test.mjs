@@ -1,6 +1,22 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS } from '../public/js/plan.js';
+import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES } from '../public/js/plan.js';
 const town = solids(), field = new Field(town);
+test('every shelter and supply cache has clear, reachable ground', () => {
+  field.aim(3, 9);
+  for (const { x, z, id } of [...BASES, ...CACHES]) {
+    assert.deepEqual(push({ x, z }, .38, town), { x, z }, id);
+    assert.ok(field.dist[field.cell(x, z)] > 0, id);
+  }
+});
+test('the founding squad has distinct names and independent equipment', () => {
+  const squad = [];
+  for (let i = 0; i < COMMUNITY.starters; i++) squad.push(newSurvivor(squad, () => i / 3));
+  assert.equal(new Set(squad.map((member) => member.name)).size, 3);
+  assert.equal(new Set(squad.map((member) => member.trait.name)).size, 3);
+  assert.equal(squad[0].health, 125);
+  squad[0].own.pistol.clip--;
+  assert.equal(squad[1].own.pistol.clip, 12);
+});
 test('waves grow, and new kinds join in', () => { assert.equal(wave(1).list.length, 8); assert.ok(!wave(2).list.includes('runner')); assert.ok(wave(3).list.includes('runner')); assert.ok(!wave(4).list.includes('brute')); assert.ok(wave(5).list.includes('brute')); for (let n = 1; n < 40; n++) { assert.ok(wave(n + 1).list.length >= wave(n).list.length && wave(n + 1).health > wave(n).health && wave(n).gap > 0); assert.ok(wave(n).list.every(Boolean)); } });
 test('the dead can walk to you from every place they rise, and you can reach every shop', () => { field.aim(3, 9); for (const [x, z] of SPAWNS) assert.ok(field.dist[field.near(field.cell(x, z))] > 0, `spawn ${x},${z}`); for (const s of SHOPS) assert.ok(field.dist[field.near(field.cell(s.x, s.z))] > 0, `shop ${s.kind}`); });
 test('a zombie that follows the field arrives, from everywhere', () => { field.aim(3, 9); const way = {}; for (const [x, z] of SPAWNS) { const p = { x, z }; let k = 0; for (; k < 1500 && Math.hypot(p.x - 3, p.z - 9) > 1.6; k++) { if (Math.hypot(p.x - 3, p.z - 9) < 9 && clear(p.x, p.z, 3, 9, town)) { const l = Math.hypot(3 - p.x, 9 - p.z); way.x = (3 - p.x) / l; way.z = (9 - p.z) / l; } else field.way(p.x, p.z, way); p.x += way.x * .1; p.z += way.z * .1; push(p, .4, town); } assert.ok(k < 1500, `stuck at ${p.x.toFixed(1)},${p.z.toFixed(1)} from ${x},${z}`); } });

@@ -27,6 +27,18 @@ export const SHOPS = [
 /** Where the dead climb out of the ground. */
 export const SPAWNS = [[-33, -33], [-20, -33.6], [0, -33.6], [33, -33], [33.6, 0], [33, 20], [24, 33.4], [2, 33.6], [-20, 33.4], [-33.6, 20], [-33.6, 0], [-14, -21.6], [-11.4, -13.4], [-16.8, -28.2], [9, 31], [29, -8.4]];
 
+export const BASES = [
+  { id: 'camp', name: 'Crossroads Camp', x: 3, z: -5 },
+  { id: 'garage', name: 'Motor Pool', x: -14, z: 12 },
+];
+export const CACHES = [
+  { id: 'crossing', name: 'Crossroads Cache', x: 3, z: 2, supplies: 5 },
+  { id: 'north', name: 'North Road Cache', x: 3, z: -12, supplies: 4 },
+  { id: 'diner', name: 'Diner Cache', x: 10, z: 8, supplies: 4 },
+  { id: 'tower', name: 'Water Tower Cache', x: -27, z: 11, supplies: 5 },
+  { id: 'south', name: 'South Road Cache', x: 4, z: 24, supplies: 5 },
+];
+
 /** Everything you can't walk through: { x0, x1, z0, z1, h }. */
 export function solids() {
   const list = [], add = (x, z, w, d, h, y0 = 0) => list.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h, y0 });

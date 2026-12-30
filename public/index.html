@@ -1,35 +1,52 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Deadwick</title>
-<meta name="description" content="A 3D zombie survival game. Hold the town of Deadwick for as many waves as you can. Free, in your browser.">
+<title>Lost Hope</title>
+<meta name="description" content="A first-person zombie survival game. Scavenge for supplies, claim a base and keep your community alive.">
 <meta name="theme-color" content="#0a1216">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Deadwick"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lost Hope"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css"></head>
 <body class="menu">
-<canvas id="view" aria-label="Deadwick, a first person zombie game"></canvas>
+<canvas id="view" aria-label="Lost Hope, a first-person zombie survival game"></canvas>
 <div id="hurt"></div><div id="shade"></div>
 <div id="hud" aria-hidden="true">
   <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="from"></div>
   <div id="top"><div id="wave"></div><div id="left"></div></div>
   <div id="points"><b>0</b><span></span></div>
+  <div id="objective"><span id="bearing"></span><div><strong id="destination"></strong><small id="distance"></small></div></div>
   <div id="life"><div><i></i></div><span>100</span></div>
   <div id="ammo"><small></small><b>12</b><span></span></div>
   <div id="ask"></div><div id="say"></div>
 </div>
+<button id="community" type="button" aria-controls="community-panel" aria-expanded="false">Community</button>
+<section id="community-panel" role="dialog" aria-modal="true" aria-labelledby="community-title" hidden>
+  <div class="community-shell">
+    <header class="community-header">
+      <div><h2 id="community-title">Community</h2><p id="community-summary"></p><p id="community-status" role="status"></p></div>
+      <button id="resume" type="button">Resume</button>
+    </header>
+    <div class="community-grid">
+      <section class="community-section"><h3>Survivors</h3><div id="roster"></div></section>
+      <div class="community-column">
+        <section class="community-section"><h3>Base</h3><div id="base"></div></section>
+        <section class="community-section"><h3>Field locations</h3><div id="locations"></div></section>
+      </div>
+    </div>
+  </div>
+</section>
 <div id="touch">
   <div id="stick"><div id="nub"></div></div>
-  <button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="use" hidden>Buy</button><button data-do="pause" aria-label="Pause">II</button>
+  <button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="use" hidden>Use</button><button data-do="pause" aria-label="Pause">II</button>
 </div>
 <main id="menu">
-  <h1>Deadwick</h1>
-  <p id="lead">The dead of the town are up and walking. Hold out as long as you can.</p>
+  <h1>Lost Hope</h1>
+  <p id="lead">Take three survivors into a town overrun by the dead. Find shelter, scavenge supplies, and build a community that can hold out.</p>
   <p id="score"></p>
   <button id="play" type="button">Play</button>
   <button id="sound" type="button">Sound: on</button>
   <p id="how"></p>
 </main>
-<noscript>Deadwick needs JavaScript.</noscript>
+<noscript>Lost Hope needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 </body></html>

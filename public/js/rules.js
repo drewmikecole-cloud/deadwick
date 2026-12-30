@@ -11,6 +11,36 @@ export const KINDS = {
   runner: { health: .7, speed: 3.7, damage: 12, size: .94, points: 80 },
   brute: { health: 5.5, speed: 1.55, damage: 34, size: 1.42, points: 250 },
 };
+
+export const TRAITS = [
+  { name: 'Tough', detail: '+25 max health', maxHealth: 125 },
+  { name: 'Fleet-footed', detail: '15% faster movement', speed: 1.15 },
+  { name: 'Deadeye', detail: '25% tighter shot spread', spread: .75 },
+  { name: 'Field Medic', detail: '50% faster recovery', recovery: 1.5 },
+  { name: 'Quick Hands', detail: '25% shorter reloads', reload: .75 },
+  { name: 'Scavenger', detail: '+1 supply per cache opened', scavenging: 1 },
+];
+const NAMES = ['Ari', 'Bea', 'Cal', 'Dara', 'Ellis', 'Fern', 'Inez', 'Jules', 'Kit', 'Lena', 'Milo', 'Noor', 'Owen', 'Ren', 'Sam', 'Tess'];
+export const SHELTERS = [
+  { name: 'Shelter', cost: 0, beds: 3, detail: 'A place for the founding squad' },
+  { name: 'Infirmary', cost: 4, beds: 4, detail: 'An extra bed and faster recovery at base' },
+  { name: 'Watchtower', cost: 6, beds: 5, detail: 'An extra bed and 35% less damage at base' },
+];
+export const COMMUNITY = {
+  starters: 3, startingSupplies: 2, recruitCost: 3, claimRange: 2.8, cacheRange: 2.1,
+  homeRange: 5, claimThreatRange: 6, firstWaveDelay: 3, waveSupplies: 2,
+  infirmaryRecovery: 22, defendedDamage: .65, regroupTime: 1.5,
+};
+
+export function newSurvivor(roster, random = Math.random) {
+  const available = NAMES.filter((name) => !roster.some((member) => member.name === name));
+  const name = available[Math.floor(random() * available.length)] ?? `Survivor ${roster.length + 1}`;
+  const unused = TRAITS.filter((trait) => !roster.some((member) => member.health > 0 && member.trait === trait));
+  const traitPool = unused.length ? unused : TRAITS;
+  const trait = traitPool[Math.floor(random() * traitPool.length)];
+  const most = trait.maxHealth ?? 100;
+  return { name, trait, health: most, most, calm: 9, gun: 'pistol', own: { pistol: { clip: GUNS.pistol.clip, spare: GUNS.pistol.spare } } };
+}
 /** Who comes in wave n, in the order they appear, and how tough they are. */
 export function wave(n) {
   const count = Math.min(70, 5 + n * 3), runners = n < 3 ? 0 : Math.min(.45, .1 + (n - 3) * .05), brutes = n < 5 ? 0 : 1 + Math.floor((n - 5) / 2), list = [];
