@@ -1,7 +1,7 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
-import { GUNS, KINDS, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS, CLAIM_LIMITS, claimRequirements } from './rules.js';
-import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES, BUILDINGS, DISTRICT_SPAWNS, insideBuilding } from './plan.js';
+import { GUNS, KINDS, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS, CLAIM_LIMITS, claimRequirements, SCRAP_ITEMS, CRAFT_RECIPES, GATHER, canCraft, newMaterials } from './rules.js';
+import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES, BUILDINGS, DISTRICT_SPAWNS, insideBuilding, ARRIVAL_SALVAGE, STICK_PILES, GATHER_TREES, worktablePosition } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
@@ -45,6 +45,7 @@ let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new 
 let elapsed = 0, clock = worldClock(0), leader = null;
 let campaignSlot = null, intro = null, introTime = 0, encounter = 0, autosave = 0, retirement = null;
 let claims = new Set(), infestations = new Set(), activated = new Set();
+let materials = newMaterials(), gathered = {}, felled = new Set();
 const companions = new Map();
 const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).innerHTML = text; } }, say = (big, small = '') => { const e = $('say'); e.innerHTML = escapeText(big) + (small ? `<small>${escapeText(small)}</small>` : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
 const enter = (s) => { state = s; body.className = (s === 'play' ? '' : s) + (input.mode === 'touch' ? ' touching' : ''); input.on = s === 'play'; $('community-panel').hidden = s !== 'manage'; $('campaign-screen').hidden = s !== 'campaign'; $('intro').hidden = s !== 'intro'; $('community').setAttribute('aria-expanded', s === 'manage'); if (s !== 'play') { input.release(); document.exitPointerLock?.(); } }, own = () => me.own[me.gun];
@@ -54,7 +55,17 @@ const livingCount = () => roster.filter((member, index) => (index === active ? m
 const availableCaches = () => CACHES.filter((cache) => !looted.has(cache.id));
 const nearest = (places) => places.reduce((best, place) => !best || distanceTo(me, place) < distanceTo(me, best) ? place : best, null);
 const buildings = () => campaignSlot === null ? [] : BUILDINGS;
-const locations = () => [...BASES, ...CACHES, ...buildings(), ...factions.groups.map(({ site }) => site)];
+const table = () => worktablePosition(base);
+const atTable = () => campaignSlot !== null && distanceTo(me, table()) <= GATHER.benchRange;
+const ammoNeeded = () => Object.entries(me.own).some(([gun, ammo]) => gun !== 'pistol' && (ammo.clip < GUNS[gun].clip || ammo.spare < GUNS[gun].spare));
+const readyGathering = () => [ARRIVAL_SALVAGE, ...STICK_PILES].filter(({ id }) => (gathered[id] ?? 0) < clock.day);
+function gatheringLocations() {
+  if (campaignSlot === null) return [];
+  const nodes = [table(), ...readyGathering().map((spot) => ({ ...spot, kind: spot.scrap ? 'Salvage item' : 'Collect by hand' }))];
+  if (materials.hatchet) nodes.push(...GATHER_TREES.filter((site) => !felled.has(site.id)).map((site) => ({ ...site, kind: 'Chop for wood' })));
+  return nodes.map((node) => ({ kind: 'Workbench', ...node }));
+}
+const locations = () => [...BASES, ...(campaignSlot === null ? CACHES : gatheringLocations()), ...buildings(), ...factions.groups.map(({ site }) => site)];
 const occupying = (site) => factions.groups.find((group) => group.post === site && group.people.some((person) => person.health > 0));
 const siteStatus = (site) => claims.has(site.id) ? 'Claimed' : occupying(site) ? 'Occupied' : infestations.has(site.id) ? 'Infested' : 'Unclaimed';
 const strength = () => livingCount() + level + (leader === null ? 0 : 1) + roster.filter((member, index) => {
@@ -63,7 +74,7 @@ const strength = () => livingCount() + level + (leader === null ? 0 : 1) + roste
 }).length;
 const requirements = (site) => claimRequirements(site, { level, living: livingCount(), strength: strength(), count: claims.size });
 const refreshCommunity = () => {
-  drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement, buildings: buildings(), claims, siteStatus, requirements, strength: strength() });
+  drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader, campaign: campaignSlot !== null, retirement, buildings: buildings(), claims, siteStatus, requirements, strength: strength(), gathering: gatheringLocations(), materials, atTable: atTable(), ammoNeeded: ammoNeeded() });
   renderPortraits($('roster'));
 };
 
@@ -83,6 +94,7 @@ function snapshot() {
     roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own } : member),
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
     claims: [...claims], infestations: [...infestations], activated: [...activated],
+    materials, gathered, felled: [...felled],
     elapsed, leader, encounter, player: { x, z, yaw, pitch, points, kills, heads }, ended: state === 'over',
     zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look, siteId }) => ({ kind, x, z, health, yaw, size, rise, look, siteId })),
     factions: factions.groups.map(({ trust, lastAid, people, post }) => ({ trust, lastAid, post: post?.id, people: people.map(({ x, z, health }) => ({ x, z, health })) })),
@@ -111,6 +123,10 @@ function restore(data) {
   claims = new Set(data.claims ?? (base ? [base.id] : []));
   infestations = new Set(data.infestations ?? infestations);
   activated = new Set(data.activated ?? []);
+  const fresh = newMaterials();
+  materials = { ...fresh, ...data.materials, items: { ...fresh.items, ...data.materials?.items } };
+  gathered = data.gathered ?? {};
+  felled = new Set(data.felled ?? []);
   tracked = locations().find((site) => site.id === data.tracked) ?? base ?? nearest(BASES);
   for (const member of roster) {
     for (const [gun, ammo] of Object.entries(member.own)) if (ammo.spare === null && GUNS[gun].spare === Infinity) ammo.spare = Infinity;
@@ -183,7 +199,7 @@ function selectSurvivor(index) {
   arms.show(me.gun);
 }
 
-function toggleCommunity() {
+function toggleCommunity(tab) {
   if (state === 'manage') {
     enter('play');
     rest(false);
@@ -194,20 +210,22 @@ function toggleCommunity() {
     retirement = null;
     checkpoint();
     $('community-status').textContent = '';
+    if (typeof tab === 'string') communityTab(tab);
     refreshCommunity();
     $('resume').focus();
   }
 }
 
 $('community').onclick = $('resume').onclick = toggleCommunity;
-function communityTab(factionView) {
-  $('camp-view').hidden = factionView;
-  $('faction-view').hidden = !factionView;
-  $('camp-tab').setAttribute('aria-pressed', !factionView);
-  $('faction-tab').setAttribute('aria-pressed', factionView);
+function communityTab(selected) {
+  for (const name of ['camp', 'faction', 'crafting']) {
+    $(`${name}-view`).hidden = name !== selected;
+    $(`${name}-tab`).setAttribute('aria-pressed', name === selected);
+  }
 }
-$('camp-tab').onclick = () => communityTab(false);
-$('faction-tab').onclick = () => communityTab(true);
+$('camp-tab').onclick = () => communityTab('camp');
+$('faction-tab').onclick = () => communityTab('faction');
+$('crafting-tab').onclick = () => communityTab('crafting');
 function focusCommunity(direction) {
   const buttons = [...$('community-panel').querySelectorAll('button:not(:disabled)')].filter((button) => !button.closest('[hidden]'));
   const focused = buttons.indexOf(document.activeElement);
@@ -222,7 +240,29 @@ $('community-panel').addEventListener('keydown', (event) => {
 $('community-panel').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (state !== 'manage' || !button || button.disabled) return;
-  const { survivor, manage, track, aid, retire, release, leader: appointment } = button.dataset;
+  const { survivor, manage, track, aid, retire, release, scrap, craft, leader: appointment } = button.dataset;
+  if (scrap || craft) {
+    if (!atTable()) return;
+    const item = SCRAP_ITEMS[scrap], recipe = CRAFT_RECIPES[craft];
+    let message;
+    if (item && materials.items[scrap] > 0) {
+      materials.items[scrap]--;
+      materials.metal += item.metal;
+      message = `Recovered ${item.metal} metal.`;
+    } else if (recipe && canCraft(recipe, materials) && (craft !== 'hatchet' || !materials.hatchet) && (craft !== 'ammo' || ammoNeeded())) {
+      for (const [key, count] of Object.entries(recipe.cost)) materials[key] -= count;
+      if (craft === 'hatchet') { materials.hatchet = true; message = 'Hatchet crafted. You can now cut timber trees.'; }
+      else if (craft === 'ammo') { fill(); message = 'Ammo crafted and restocked.'; }
+      else { supplies += recipe.output; message = `Crafted ${recipe.output} supplies.`; }
+    }
+    if (message) {
+      $('community-status').textContent = message;
+      play('buy');
+      checkpoint();
+      refreshCommunity();
+    }
+    return;
+  }
   if (retire !== undefined) {
     const index = Number(retire), member = roster[index];
     if (campaignSlot === null || index === active || !member || member.health <= 0 || member.infectedUntil !== null) return;
@@ -306,7 +346,10 @@ function begin(crew) {
   roster = crew ?? [];
   while (roster.length < COMMUNITY.starters) roster.push(newSurvivor(roster));
   active = 0;
-  supplies = COMMUNITY.startingSupplies;
+  supplies = campaignSlot === null ? COMMUNITY.startingSupplies : 0;
+  materials = newMaterials();
+  gathered = {};
+  felled = new Set();
   base = null;
   level = regroup = 0;
   elapsed = 0;
@@ -324,7 +367,8 @@ function begin(crew) {
     factions.station(factions.groups[i], post);
     infestations.delete(id);
   }
-  communityTab(false);
+  $('crafting-tab').hidden = campaignSlot === null;
+  communityTab('camp');
   looted = new Set();
   Object.assign(me, roster[active], { x: 3, z: 9, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, points: 0, cool: 0, reload: 0, kills: 0, heads: 0, shake: 0, bloom: 0, walk: 0, speed: 0, held: false });
   aimed = gained = gainT = beat = stepAt = 0;
@@ -409,11 +453,14 @@ function advanceWorld(dt) {
   if (clock.day !== previousDay) {
     const deliveries = factions.groups.filter((group) => factionStanding(group.trust) === 'Allied' && group.people.some((person) => person.health > 0)).length;
     const delivered = deliveries * DIPLOMACY.dailySupplies * (clock.day - previousDay);
-    supplies += delivered;
-    if (delivered) say('', `Allied deliveries · +${delivered} supplies`);
-    if (campaignSlot !== null && base && leader !== null) supplies += CAMPAIGN.leaderSupplies * (clock.day - previousDay);
+    if (campaignSlot === null) {
+      supplies += delivered;
+      if (delivered) say('', `Allied deliveries · +${delivered} supplies`);
+    }
     if (campaignSlot !== null) {
-      supplies += Math.max(0, claims.size - 1) * (clock.day - previousDay);
+      materials.items.hardware += delivered + Math.max(0, claims.size - 1) * (clock.day - previousDay);
+      if (delivered) say('', `Allied deliveries · +${delivered} broken hardware`);
+      if (base && leader !== null) materials.sticks += CAMPAIGN.leaderSupplies * (clock.day - previousDay);
       for (const group of factions.groups) {
         if (!group.people.some((person) => person.health > 0) || (group.post && (clock.day % 3 !== 0 || distanceTo(me, group.post) < 25))) continue;
         const candidates = BUILDINGS.filter((site) => siteStatus(site) === 'Unclaimed' && distanceTo(me, site) > 24);
@@ -471,7 +518,7 @@ function shoot(want) {
     z.dead = .001; z.away = h.at.y > .9 ? 1 : -1; me.kills++; if (h.head) me.heads++;
     earn((h.head ? 40 : 0) + ({ walker: 60, runner: 80, brute: 250 })[z.kind]);
     spill(z.x, z.z, .55 * z.size); splash(h.at, 16, '#7a1510', 3.4, D);
-    if (Math.random() < (z.kind === 'brute' ? 1 : .07)) drop(z.x, z.z);
+    if (campaignSlot === null && Math.random() < (z.kind === 'brute' ? 1 : .07)) drop(z.x, z.z);
   }
   me.pitch += g.kick * (want.aim ? .6 : 1); me.yaw += (Math.random() - .5) * g.kick * .5;
 }
@@ -516,23 +563,42 @@ function claimBuilding(building) {
 }
 
 function interact(use) {
-  const cache = CACHES.find((place) => !looted.has(place.id) && distanceTo(me, place) < COMMUNITY.cacheRange);
+  const campaign = campaignSlot !== null;
+  const cache = !campaign && availableCaches().find((place) => distanceTo(me, place) < COMMUNITY.cacheRange);
   const site = !base && BASES.find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
   const interior = buildings().find((building) => insideBuilding(building, me));
   const home = base && (base === interior || distanceTo(me, base) < COMMUNITY.claimRange);
   const shop = SHOPS.find((place) => distanceTo(me, place) < 2.3);
   const building = buildings().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
+  const pickup = campaign && readyGathering().find((place) => distanceTo(me, place) < GATHER.range);
+  const tree = campaign && GATHER_TREES.find((place) => !felled.has(place.id) && distanceTo(me, place) < GATHER.chopRange);
+  const workbench = atTable();
   const key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
   let prompt = '', action = 'Use', blocked = false;
   if (interior && !looted.has(interior.id) && distanceTo(me, interior.loot) < COMMUNITY.cacheRange) {
-    const found = interior.stock + (me.trait.scavenging ?? 0);
-    prompt = `Loot ${interior.name} <b>+${found} supplies</b>`;
+    const found = Math.ceil(interior.stock / 2) + (me.trait.scavenging ?? 0);
+    const item = SCRAP_ITEMS[interior.scrap];
+    prompt = `Loot ${interior.name} <b>+${found} ${item.name.toLowerCase()}</b>`;
     action = 'Loot';
     if (use) {
       looted.add(interior.id);
-      supplies += found;
+      materials.items[interior.scrap] += found;
       earn(interior.stock * 55);
-      say('', `Recovered ${found} supplies and equipment to trade`);
+      say('', `Recovered ${found} ${item.name.toLowerCase()} · Scrap at the crafting table`);
+      play('take');
+      checkpoint();
+    }
+  } else if (pickup) {
+    const item = pickup.scrap && SCRAP_ITEMS[pickup.scrap];
+    const found = item ? GATHER.starterItems + (me.trait.scavenging ?? 0) : GATHER.sticks;
+    prompt = item ? `Collect ${item.name.toLowerCase()}` : 'Collect sticks';
+    action = 'Collect';
+    if (use) {
+      gathered[pickup.id] = clock.day;
+      if (item) materials.items[pickup.scrap] += found;
+      else materials.sticks += found;
+      if (tracked?.id === pickup.id) tracked = table();
+      say('', `Collected ${found} ${item ? item.name.toLowerCase() : 'sticks'}`);
       play('take');
       checkpoint();
     }
@@ -555,7 +621,7 @@ function interact(use) {
     if (use && !blocked) {
       base = site;
       if (campaignSlot !== null) claims.add(site.id);
-      tracked = nearest(availableCaches()) ?? base;
+      tracked = campaign ? base : nearest(availableCaches()) ?? base;
       say('Base claimed', `${base.name} · Open Community to manage it`);
       play('buy');
       checkpoint();
@@ -569,6 +635,22 @@ function interact(use) {
     prompt = blocked ? `${building.name} · ${needs.join(' · ')}` : `Claim ${building.name}`;
     action = 'Claim';
     if (use && !blocked) claimBuilding(building);
+  } else if (workbench) {
+    prompt = 'Use Crafting Table';
+    action = 'Craft';
+    if (use) toggleCommunity('crafting');
+  } else if (tree) {
+    blocked = !materials.hatchet;
+    prompt = blocked ? 'Craft a hatchet to cut this tree' : 'Cut tree for wood';
+    action = 'Cut';
+    if (use && !blocked) {
+      felled.add(tree.id);
+      materials.wood += GATHER.wood;
+      if (tracked?.id === tree.id) tracked = table();
+      say('', `Cut timber · +${GATHER.wood} wood`);
+      play('step');
+      checkpoint();
+    }
   } else if (home) {
     prompt = `Manage ${base.name}`;
     action = 'Manage';
@@ -608,9 +690,9 @@ function waves(dt) { if (pause > 0) { pause -= dt; if (pause <= 0) nextWave(); r
 
 function hud(dt) {
   set('destination', tracked ? tracked.name : 'Explore the town');
-  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.type ? siteStatus(tracked) : tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'}` : '');
+  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.type ? siteStatus(tracked) : tracked.kind ?? (tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter')}` : '');
   const interior = buildings().find((building) => insideBuilding(building, me));
-  set('building-status', interior ? `${interior.name} · ${looted.has(interior.id) ? 'Looted' : 'Supplies inside'}` : '');
+  set('building-status', interior ? `${interior.name} · ${looted.has(interior.id) ? 'Looted' : 'Salvage inside'}` : '');
   const target = tracked === interior && tracked?.loot && !looted.has(tracked.id) ? tracked.loot : tracked;
   const heading = target ? Math.atan2(target.x - me.x, me.z - target.z) + me.yaw : 0;
   $('bearing').style.transform = `rotate(${heading}rad)`;
@@ -723,9 +805,9 @@ function draw() {
   const fieldVisible = state !== 'menu' && state !== 'campaign';
   const expanded = campaignSlot !== null && fieldVisible;
   town.roundOnly.visible = !expanded;
-  campaignTerrain?.visuals.show(expanded, looted, siteStatus);
+  campaignTerrain?.visuals.show(expanded, looted, siteStatus, { table: table(), gathered, felled, day: clock.day });
   drawCompanions();
-  updateMarkers({ visible: fieldVisible, base, looted, time });
+  updateMarkers({ visible: fieldVisible, base, looted, time, campaign: expanded });
   factions.draw(fieldVisible);
   town.step(time, cam.position, fieldVisible ? clock.light : 0);
   R.clear(); R.render(scene, cam);

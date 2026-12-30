@@ -34,6 +34,20 @@ export const COMMUNITY = {
 
 export const DAY_SECONDS = 90, INFECTION_SECONDS = DAY_SECONDS * 2;
 export const CAMPAIGN = { firstEncounter: 12, roamingGap: 13, darkGap: 8, maxRoamers: 6, leaderSupplies: 2, autosaveGap: 5 };
+export const SCRAP_ITEMS = {
+  utensils: { name: 'Bent cookware', metal: 2 },
+  hardware: { name: 'Broken hardware', metal: 3 },
+  machinery: { name: 'Machine parts', metal: 4 },
+};
+export const CRAFT_RECIPES = {
+  supplies: { name: 'Craft Supplies', cost: { metal: 2, sticks: 1 }, detail: 'Makes 2 supplies', output: 2 },
+  timber: { name: 'Craft Supplies with Wood', cost: { metal: 2, wood: 1 }, detail: 'Makes 4 supplies', output: 4 },
+  hatchet: { name: 'Craft Hatchet', cost: { metal: 3, sticks: 2 }, detail: 'Unlocks tree cutting for the whole community' },
+  ammo: { name: 'Craft Ammo', cost: { metal: 2 }, detail: 'Restocks your carried shotgun and rifle' },
+};
+export const GATHER = { range: 1.45, benchRange: 2.35, chopRange: 1.65, wood: 3, sticks: 3, starterItems: 2 };
+export const canCraft = (recipe, materials) => Object.entries(recipe.cost).every(([key, count]) => materials[key] >= count);
+export const newMaterials = () => ({ metal: 0, sticks: 0, wood: 0, hatchet: false, items: { utensils: 0, hardware: 0, machinery: 0 } });
 export const CLAIM_LIMITS = [1, 3, 6];
 export function claimRequirements(site, { level, living, strength, count }) {
   const needs = [];

@@ -113,13 +113,32 @@ try {
   assert.match(await campaign.locator('#factions').textContent(), /Occupies Westbank Freight Warehouse/);
   await campaign.locator('#resume').click();
   await campaign.evaluate(async () => {
-    const { BUILDINGS } = await import('./js/plan.js');
+    const { BUILDINGS, ARRIVAL_SALVAGE, STICK_PILES } = await import('./js/plan.js');
+    const use = ({ x, z }) => { Object.assign(DW.me, { x, z }); DW.input.pressed.add('use'); DW.step(1 / 60); };
     const loot = BUILDINGS.find((site) => site.id === 'old-diner').loot;
-    Object.assign(DW.me, loot);
-    DW.input.pressed.add('use'); DW.step(1 / 60);
-    Object.assign(DW.me, { x: 3, z: -4 });
-    DW.input.pressed.add('community'); DW.step(1 / 60);
+    for (const position of [loot, ARRIVAL_SALVAGE, STICK_PILES[0], STICK_PILES[1]]) use(position);
+    use({ x: 4.65, z: -5 });
   });
+  assert.match(await campaign.locator('#community-summary').textContent(), /0 supplies/);
+  await campaign.getByRole('button', { name: 'Scrap Broken hardware' }).click();
+  await campaign.getByRole('button', { name: 'Scrap Bent cookware' }).click();
+  await campaign.getByRole('button', { name: 'Scrap Bent cookware' }).click();
+  await campaign.getByRole('button', { name: 'Craft Hatchet' }).click();
+  await campaign.getByRole('button', { name: 'Craft Supplies', exact: true }).click();
+  assert.match(await campaign.locator('#community-status').textContent(), /Crafted 2 supplies/);
+  await campaign.locator('#resume').click();
+  await campaign.evaluate(async () => {
+    const { GATHER_TREES } = await import('./js/plan.js');
+    const tree = GATHER_TREES[0];
+    Object.assign(DW.me, { x: tree.x + .8, z: tree.z });
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+    Object.assign(DW.me, { x: 4.65, z: -5 });
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+  });
+  assert.match(await campaign.locator('#materials').textContent(), /3 Wood/);
+  await campaign.getByRole('button', { name: 'Craft Supplies with Wood' }).click();
+  await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   await campaign.getByRole('button', { name: /Upgrade to Infirmary/ }).click();
   await campaign.locator('#resume').click();
   await campaign.evaluate(async () => {
@@ -147,6 +166,10 @@ try {
   await campaign.evaluate(() => { DW.input.pressed.add('community'); DW.step(1 / 60); });
   assert.match(await campaign.locator('#community-summary').textContent(), /2\/3 claims/);
   assert.match(await campaign.locator('#locations').textContent(), /Crossroads Diner.*Looted/s);
+  await campaign.getByRole('button', { name: 'Crafting', exact: true }).click();
+  assert.match(await campaign.locator('#materials').textContent(), /2 Wood/);
+  assert.match(await campaign.locator('#crafting-actions').textContent(), /Hatchet ready/);
+  assert.ok(await campaign.getByRole('button', { name: 'Craft Supplies with Wood' }).isDisabled());
   await campaign.locator('#resume').click();
   await campaign.evaluate(() => {
     for (let i = 0; i < 250; i++) DW.step(1 / 60);

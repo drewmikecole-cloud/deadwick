@@ -118,6 +118,13 @@ body:not(.menu,.paused,.over,.manage) #community{display:block}
 .touching #life{top:calc(max(14px,env(safe-area-inset-top)) + 82px)}
 .touching #community{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
 .community-tabs{display:flex;gap:8px;margin-block:10px}
+#crafting-view>h3{font-size:20px;color:var(--teal)}
+#crafting-help{font-size:14px;color:var(--muted)}
+.materials-summary{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;color:var(--ink)}
+.materials-summary span{background:var(--panel);border:1px solid var(--line);padding:4px 10px}
+.materials-summary b{color:var(--teal)}
+#crafting-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:580px){#crafting-actions{grid-template-columns:1fr}}
 #leadership button{margin-top:7px}
 .role-label{font-size:12px;color:var(--teal);font-weight:600}
 .faction-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 0}

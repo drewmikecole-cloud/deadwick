@@ -15,6 +15,18 @@ export const LAMPS = [[-5.2, -5.2, 1], [5.2, 5.2, 1], [5.2, -22, 1], [-5.2, 27, 
 export const FIRES = [[-7.6, 7.4], [8.4, -7.2]];
 export const CRATES = [[7.2, 20.4, 1.1], [8.2, 21.2, .9], [-19.4, 13.2, 1.1], [-8.2, -7.6, 1], [25.6, 20.4, 1.2], [-31.6, 6.4, 1.1], [-30.4, 6.9, .9], [6.9, -27.4, 1.1], [31.8, -23.6, 1.2]];
 export const TREES = [[-8.4, -30, 1.1], [8.4, -8.7, .8], [33.2, -20.8, 1], [-32.6, 31.5, 1.2], [-8, 11.6, .8], [32.8, 11.6, 1.1], [-12, 32.6, 1], [13, -33.4, 1], [33, 34, 1]];
+export const STICK_PILES = [
+  [3, 4.1], [7.25, -3], [-7, 10], [-8, -27], [32, 10], [29, 33], [-28, 32],
+  [8, -48], [29, -75], [-6, 56], [61, -65], [94, 37], [-50, 5], [-97, -60],
+].map(([x, z], index) => ({ id: `sticks-${index}`, name: 'Fallen sticks', x, z }));
+export const GATHER_TREES = [...TREES, [8, -45, 1.15], [29, -75, 1.2], [-6, 54, 1.05], [61, -63, 1.15], [94, 36, 1.05], [-53, 8, 1.25], [-97, -60, 1.25]]
+  .map(([x, z, size], index) => ({ id: `timber-${index}`, name: 'Timber tree', x, z, size }));
+export const ARRIVAL_SALVAGE = { id: 'arrival-hardware', name: 'Broken hardware', x: 3, z: 6.6, scrap: 'hardware' };
+export const WORKTABLE = { id: 'worktable', name: 'Crafting Table', x: 4.75, z: 9.25 };
+export const worktablePosition = (base) => ({
+  ...WORKTABLE,
+  ...(base ? base.type ? { x: base.cx - base.w * .18, z: base.cz + base.door * base.d * .22 } : { x: base.x + 1.65, z: base.z } : {}),
+});
 export const GRAVES = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) if ((r * 4 + c) % 7 !== 5) GRAVES.push([-18.6 + c * 2.7, -30.5 + r * 4.1, (r * 3 + c * 5) % 4]);
 export const TOWER = { x: -30.5, z: 11.5 }; // the water tower
 /** Where you can buy: what, x, z, price, and which way the board looks. */
@@ -61,7 +73,8 @@ const TYPES = {
 };
 const site = (id, name, type, cx, cz, w, d, h, door = 1, quarter = 'Town Center') => {
   const [wall, stock, members, tier, strength] = TYPES[type];
-  return { id, name, type, quarter, cx, cz, w, d, h, door, wall, stock, members, tier, strength,
+  const scrap = ['Factory', 'Warehouse', 'Garage', 'Arena'].includes(type) ? 'machinery' : ['Diner', 'Home', 'Mansion'].includes(type) ? 'utensils' : 'hardware';
+  return { id, name, type, quarter, cx, cz, w, d, h, door, wall, stock, members, tier, strength, scrap,
     x: cx, z: cz + door * (d / 2 + 1.35), loot: { x: cx + w * .23, z: cz - door * d * .23 } };
 };
 export const BUILDINGS = [
@@ -117,7 +130,13 @@ export function solids(expanded = false) {
   }
   if (!expanded) { const c = GARAGE.canopy; for (const a of [-1, 1]) for (const b of [-1, 1]) add(c.x + a * (c.w / 2 - .5), c.z + b * (c.d / 2 - .5), .4, .4, c.h); for (const e of [-1.7, 1.7]) add(c.x + e, c.z, .7, 1.1, 1.7); }
   for (const [x, z, turn] of CARS) { const s = Math.abs(Math.sin(turn)), c = Math.abs(Math.cos(turn)); add(x, z, 1.85 * c + 4.2 * s, 1.85 * s + 4.2 * c, 1.25); }
-  for (const [x, z] of LAMPS) add(x, z, .3, .3, 5); for (const [x, z] of FIRES) add(x, z, .75, .75, 1); for (const [x, z, s] of CRATES) add(x, z, s, s, s); for (const [x, z, s] of TREES) add(x, z, .55 * s, .55 * s, 6); if (!expanded) for (const [x, z] of GRAVES) add(x, z, .85, .25, 1);
+  for (const [x, z] of LAMPS) add(x, z, .3, .3, 5); for (const [x, z] of FIRES) add(x, z, .75, .75, 1);
+  if (expanded) for (const { x, z, size } of GATHER_TREES) add(x, z, .45 * size, .45 * size, .5);
+  else {
+    for (const [x, z, s] of CRATES) add(x, z, s, s, s);
+    for (const [x, z, s] of TREES) add(x, z, .55 * s, .55 * s, 6);
+    for (const [x, z] of GRAVES) add(x, z, .85, .25, 1);
+  }
   for (const a of [-1, 1]) for (const b of [-1, 1]) add(TOWER.x + a * 1.7, TOWER.z + b * 1.7, .3, .3, 9); add(0, 0, 3.6, 3.6, 1.1); add(0, 0, 1.1, 1.1, 4);
   return Object.assign(list, expanded ? { half: DISTRICT_HALF } : {});
 }

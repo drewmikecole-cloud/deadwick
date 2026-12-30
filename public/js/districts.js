@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import { Kit } from './kit.js';
 import { townPaint } from './town.js';
-import { BUILDINGS, DISTRICT_HALF, buildingWalls } from './plan.js';
+import { ARRIVAL_SALVAGE, BUILDINGS, DISTRICT_HALF, GATHER_TREES, STICK_PILES, buildingWalls } from './plan.js';
 
 const paint = townPaint();
 function mesh(kit, parent) {
@@ -49,7 +49,7 @@ function buildInterior(site, kit) {
       for (const s of [-1, 1]) kit.box('#424743', .09, .65, .64, x + s * length * .39, .33, z);
       if (church || school) kit.box('#594c3c', length, .38, .12, x, .91, z + .26);
       if (medical) kit.box('#e2dccc', .55, .1, .35, x, .64, z + .45);
-      if (industrial) kit.box(i % 2 ? '#896b4c' : '#65726c', .62, .42, .55, x, .94, z);
+      if (industrial) kit.rod(i % 2 ? '#896b4c' : '#65726c', .23, .23, .31, x, .913, z, 8);
     }
   }
   if (school) kit.box('#385447', Math.min(w * .42, 4), 1.15, .1, cx, 1.52, cz - d / 2 + .28);
@@ -67,10 +67,64 @@ function buildInterior(site, kit) {
   if (church) kit.box('#936e49', 2, .78, .75, cx, .42, cz - d * .32);
 }
 
+function salvageModel(kit, x, z, kind) {
+  if (kind === 'utensils') {
+    kit.rod('#727f7e', .27, .19, .085, x, .07, z, 12);
+    kit.box('#514737', .38, .046, .067, x + .32, .091, z);
+    kit.rod('#a29c8b', .09, .09, .19, x - .23, .085, z - .24, 10, { rz: 1.22 });
+  } else if (kind === 'machinery') {
+    kit.rod('#8c7760', .27, .27, .13, x, .075, z, 12);
+    kit.rod('#535c59', .1, .1, .28, x, .14, z, 8);
+    kit.box('#6f6e60', .36, .13, .13, x + .24, .074, z + .18, { ry: .47 });
+  } else {
+    kit.box('#768583', .43, .047, .31, x, .042, z, { ry: .3 });
+    kit.box('#a09579', .35, .065, .09, x + .13, .079, z - .10, { ry: -.29 });
+    kit.rod('#4f5958', .11, .11, .16, x - .22, .08, z + .13, 8);
+  }
+}
+
+function gatheringVisuals(group) {
+  const bench = new T.Group(), benchKit = new Kit();
+  group.add(bench);
+  benchKit.box('#876746', 1.56, .13, .74, 0, .87, 0, { pat: 1 });
+  for (const x of [-.61, .61]) for (const z of [-.26, .26]) benchKit.box('#515b57', .1, .8, .1, x, .4, z);
+  benchKit.box('#655241', 1.37, .085, .6, 0, .27, 0, { pat: 1 });
+  benchKit.box('#416b67', .31, .18, .29, .54, 1, -.18);
+  benchKit.box('#a8aaa0', .32, .05, .24, .54, 1.11, -.18);
+  benchKit.box('#824739', .14, .055, .44, -.39, .955, .02, { ry: -.49 });
+  benchKit.box('#777f78', .25, .1, .12, -.43, 1, -.16, { ry: -.49 });
+  mesh(benchKit, bench);
+  const piles = [ARRIVAL_SALVAGE, ...STICK_PILES].map((spot) => {
+    const root = new T.Group(), kit = new Kit();
+    if (spot.scrap) salvageModel(kit, spot.x, spot.z, spot.scrap);
+    else for (let i = 0; i < 5; i++) kit.box(i % 2 ? '#a49267' : '#77624b', .58 + i * .06, .06, .065, spot.x + (i - 2) * .11, .059 + i * .007, spot.z + (i - 2) * .065, { ry: i * .42 });
+    group.add(root); mesh(kit, root);
+    return { spot, root };
+  });
+  const trees = GATHER_TREES.map((tree) => {
+    const { x, z, size } = tree;
+    const live = new T.Group(), crown = new Kit(), stump = new Kit(), foot = new T.Group();
+    stump.rod('#5b4834', .2 * size, .25 * size, .35, x, .175, z, 9).rod('#ad9570', .17 * size, .17 * size, .019, x, .357, z, 9);
+    crown.rod('#584833', .13 * size, .23 * size, 3.6 * size, x, 1.8 * size, z, 9);
+    for (let i = 0; i < 4; i++) crown.add(i % 2 ? '#374738' : '#263d30', new T.ConeGeometry((1.48 - i * .24) * size, 1.8 * size, 7), x, (2.27 + i * .71) * size, z, { ry: i * .5 });
+    group.add(live, foot); mesh(crown, live); mesh(stump, foot);
+    return { tree, live, foot };
+  });
+  return ({ table, gathered, felled, day }) => {
+    bench.position.set(table.x, 0, table.z);
+    for (const { spot, root } of piles) root.visible = (gathered[spot.id] ?? 0) < day;
+    for (const { tree, live, foot } of trees) {
+      live.visible = !felled.has(tree.id);
+      foot.visible = !live.visible;
+    }
+  };
+}
+
 export function districts(scene) {
   const group = new T.Group(), roads = new Kit(), sites = [], asphalt = '#383b39';
   scene.add(group);
   group.visible = false;
+  const drawGathering = gatheringVisuals(group);
   const far = DISTRICT_HALF;
   const length = far - 36;
   for (const direction of [-1, 1]) {
@@ -129,16 +183,17 @@ export function districts(scene) {
     const roofGroup = new T.Group(); root.add(roofGroup); mesh(roof, roofGroup);
     sign(site, root);
     const lootKit = new Kit();
-    lootKit.box('#b99959', .62, .39, .49, loot.x, .21, loot.z).box('#55452f', .66, .065, .52, loot.x, .42, loot.z);
+    salvageModel(lootKit, loot.x, loot.z, site.scrap);
     const lootGroup = new T.Group(); root.add(lootGroup); mesh(lootKit, lootGroup);
     const marker = new T.Mesh(new T.RingGeometry(.68, .79, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#e9c37e' }));
     marker.position.set(site.x, .03, site.z); root.add(marker);
     sites.push({ site, lootGroup, marker });
   }
   return {
-    show(expanded, looted, siteStatus) {
+    show(expanded, looted, siteStatus, gathering) {
       group.visible = expanded;
       if (!expanded) return;
+      drawGathering(gathering);
       for (const { site, lootGroup, marker } of sites) {
         lootGroup.visible = !looted.has(site.id);
         marker.material.color.set(({ Claimed: '#9eda99', Infested: '#cf795d', Occupied: '#75b4d5' })[siteStatus(site)] ?? '#e9c37e');

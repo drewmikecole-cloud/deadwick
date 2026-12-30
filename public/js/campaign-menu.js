@@ -34,7 +34,7 @@ export function campaignMenu({ open, close, start, renderPortraits }) {
       content.innerHTML = `<div class="slot-grid">${crew.map((member, index) => `<article class="save-card founder" data-founder="${index}">
         ${portrait(member.look)}<h3>Founder ${index + 1}</h3>
         <label>Name <input data-name maxlength="24" value="${escapeText(member.name)}"></label>
-        <p>${member.trait.name} · ${member.trait.detail}</p>
+        <p>${member.trait.name} · ${member.trait.scavenging ? '+1 item per salvage find' : member.trait.detail}</p>
         <div class="appearance">${Object.entries(PALETTES).map(([part, choices]) => {
           const label = part === 'hairStyle' ? 'Hairstyle' : part[0].toUpperCase() + part.slice(1);
           return `<label>${label}<select aria-label="${label}" data-look="${part}">${choices.map(([name], choice) => `<option value="${choice}" ${(member.look[part] ?? (part === 'garment' ? 2 : 0)) === choice ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;

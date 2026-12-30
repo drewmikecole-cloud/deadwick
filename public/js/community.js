@@ -1,12 +1,12 @@
 import * as T from '../vendor/three.module.js';
 import { BASES, CACHES } from './plan.js';
-import { COMMUNITY, SHELTERS, DIPLOMACY, CLAIM_LIMITS, factionStanding, infectionTime } from './rules.js';
+import { COMMUNITY, SHELTERS, DIPLOMACY, CLAIM_LIMITS, SCRAP_ITEMS, CRAFT_RECIPES, canCraft, factionStanding, infectionTime } from './rules.js';
 import { escapeText, portrait } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
 export const distanceTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader, campaign, retirement, buildings, claims, siteStatus, requirements, strength }) {
+export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader, campaign, retirement, buildings, claims, siteStatus, requirements, strength, gathering, materials, atTable, ammoNeeded }) {
   const living = roster.filter((member) => member.health > 0).length;
   const shelter = SHELTERS[level], upgrade = SHELTERS[level + 1];
   const panel = $('community-panel');
@@ -18,7 +18,7 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
     const status = index === active ? 'Active' : member.retired ? 'Retired' : hp <= 0 ? 'Lost' : 'Switch';
     const name = escapeText(member.name);
     return `<article class="survivor ${index === active ? 'active' : ''}">
-      <div>${campaign ? portrait(member.look) : ''}<h4>${name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${member.trait.detail}</p>
+      <div>${campaign ? portrait(member.look) : ''}<h4>${name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${campaign && member.trait.scavenging ? '+1 item per salvage find' : member.trait.detail}</p>
       <small>${hp > 0 ? `${hp} / ${survivor.most} health` : status}</small>
       ${hp > 0 && survivor.infectedUntil !== null ? `<small class="infection">Infected · ${infectionTime(survivor.infectedUntil - elapsed)} left</small>` : ''}</div>
       <div class="roster-actions"><button data-survivor="${index}" aria-label="${status} ${name}" ${status !== 'Switch' ? 'disabled' : ''}>${status}</button>
@@ -26,8 +26,9 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
     </article>`;
   }).join('');
   $('leadership').innerHTML = `<p>${leader === null ? 'No leader appointed.' : `Camp leader: ${escapeText(roster[leader].name)}`}</p>
-    <p>${campaign ? 'The leader organizes a daily supply delivery once you claim a base.' : 'The leader keeps the camp organized and earns one extra supply per cleared wave.'}</p>
+    <p>${campaign ? 'The leader organizes a daily stick delivery once you claim a base.' : 'The leader keeps the camp organized and earns one extra supply per cleared wave.'}</p>
     <button data-leader="appoint" ${active === leader ? 'disabled' : ''}>Appoint active survivor</button>`;
+  $('faction-help').textContent = `Send one aid package per faction each day. Allies deliver ${campaign ? 'salvage items' : 'supplies'} at the start of each day.`;
   $('factions').innerHTML = groups.map(({ site, trust, lastAid, people, post }) => {
     const alive = people.some((person) => person.health > 0);
     return `<article class="faction-row"><div><h4>${site.name}</h4><p>${site.detail}</p>
@@ -48,16 +49,28 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
     </div>
     ${living >= shelter.beds ? '<small>All beds are filled.</small>' : ''}
   ` : '<p>Follow a shelter marker and claim it to unlock upgrades and recruitment.</p>';
-  const locations = [...(base ? [base] : BASES), ...CACHES.filter((cache) => !looted.has(cache.id)), ...buildings.filter((site) => site !== base)];
+  const locations = [...(base ? [base] : BASES), ...(campaign ? gathering : CACHES.filter((cache) => !looted.has(cache.id))), ...buildings.filter((site) => site !== base)];
   if (campaign) locations.sort((a, b) => Number(claims.has(b.id)) - Number(claims.has(a.id)) || distanceTo(position, a) - distanceTo(position, b));
   $('locations').innerHTML = locations.map((place) => {
     const d = Math.round(distanceTo(position, place));
-    const label = place === base ? 'Home' : place.supplies ? `+${place.supplies} supplies` : 'Shelter';
-    return `<div class="location"><div><strong>${place.name}</strong><small>${place.type ? `${place.quarter} · ${siteStatus(place)} · ${looted.has(place.id) ? 'Looted' : 'Loot available'}` : label} · ${d} m</small>
+    const label = place === base ? 'Home' : place.supplies ? `+${place.supplies} supplies` : place.kind ?? 'Shelter';
+    return `<div class="location"><div><strong>${place.name}</strong><small>${place.type ? `${place.quarter} · ${siteStatus(place)} · ${looted.has(place.id) ? 'Looted' : 'Salvage available'}` : label} · ${d} m</small>
       ${place.type && !claims.has(place.id) ? `<small>${requirements(place).length ? `Requires ${requirements(place).join(', ')}` : 'Claim requirements met'}</small>` : ''}</div>
-      <div class="roster-actions"><button data-track="${place.id}" aria-label="Track ${place.name}" aria-pressed="${tracked === place}">${tracked === place ? 'Tracking' : 'Track'}</button>
+      <div class="roster-actions"><button data-track="${place.id}" aria-label="Track ${place.name}" aria-pressed="${tracked?.id === place.id}">${tracked?.id === place.id ? 'Tracking' : 'Track'}</button>
       ${place !== base && claims.has(place.id) ? `<button data-release="${place.id}" aria-label="Release ${place.name}">Release</button>` : ''}</div></div>`;
   }).join('');
+  if (campaign) {
+    $('crafting-help').textContent = atTable ? 'Scrap salvaged items for metal. Gather sticks by hand, then craft a hatchet to harvest wood.' : 'Return to the crafting table to scrap items and craft.';
+    $('materials').innerHTML = `<span><b>${materials.metal}</b> Metal</span><span><b>${materials.sticks}</b> Sticks</span><span><b>${materials.wood}</b> Wood</span><span><b>${supplies}</b> Supplies</span>`;
+    $('crafting-actions').innerHTML = `<div class="community-section"><h3>Scrap Items</h3>
+      ${Object.entries(SCRAP_ITEMS).map(([id, item]) => `<div class="location"><div><strong>${item.name}</strong><small>${materials.items[id]} carried · ${item.metal} metal each</small></div><button data-scrap="${id}" ${!atTable || !materials.items[id] ? 'disabled' : ''}>Scrap ${item.name}</button></div>`).join('')}
+      </div><div class="community-section"><h3>Recipes</h3>
+      ${Object.entries(CRAFT_RECIPES).map(([id, recipe]) => {
+        const detail = id === 'hatchet' && materials.hatchet ? 'Hatchet ready' : id === 'ammo' && !ammoNeeded ? 'Needs a shotgun or rifle with missing ammo' : recipe.detail;
+        const cost = Object.entries(recipe.cost).map(([key, count]) => `${count} ${key === 'sticks' && count === 1 ? 'stick' : key}`).join(' + ');
+        return `<div class="location"><div><strong>${recipe.name.replace('Craft ', '')}</strong><small>${cost} · ${detail}</small></div><button data-craft="${id}" ${!atTable || !canCraft(recipe, materials) || id === 'hatchet' && materials.hatchet || id === 'ammo' && !ammoNeeded ? 'disabled' : ''}>${recipe.name}</button></div>`;
+      }).join('')}</div>`;
+  }
   const buttons = [...panel.querySelectorAll('button:not(:disabled)')].filter((button) => !button.closest('[hidden]'));
   const replacement = buttons.find((button) => Object.keys(focus).some((key) => button.dataset[key] === focus[key]));
   if (replacement) replacement.focus({ preventScroll: true });
@@ -84,9 +97,9 @@ export function siteMarkers(scene) {
     scene.add(marker);
     return { place, marker, token, material };
   });
-  return ({ visible, base, looted, time }) => {
+  return ({ visible, base, looted, time, campaign }) => {
     for (const { place, marker, token, material } of markers) {
-      marker.visible = visible && !looted.has(place.id) && (!base || place.supplies || place === base);
+      marker.visible = visible && !(campaign && place.supplies) && !looted.has(place.id) && (!base || place.supplies || place === base);
       token.rotation.y = time * 1.8;
       material.color.set(place === base ? '#a9ef9a' : place.supplies ? '#ffcd70' : '#9edadd');
     }
