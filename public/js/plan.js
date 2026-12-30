@@ -1,4 +1,7 @@
 // The map of Deadwick: where everything stands. x runs east, z runs south, in metres; two roads cross in the middle.
+import { carBoxes } from './cars.js';
+import { FURNITURE, containers, layout } from './interiors.js';
+import { FARMS, HARVEST, VALLEY_HALF, YACHT, valleySolids } from './valley.js';
 export const HOUSES = [ // x, z: the middle; w, d, h: size; door: the side it faces
   { x: 14, z: -14.5, w: 10, d: 8, h: 5.4, wall: '#6f7f86', roof: '#33303a', door: 's', gable: 'x' },
   { x: 28.5, z: -14.5, w: 9, d: 8, h: 5.2, wall: '#8a7a5c', roof: '#3c2c26', door: 's', gable: 'z' },
@@ -11,22 +14,47 @@ export const GARAGE = { x: -25.5, z: 23, w: 9, d: 10, h: 4.2, canopy: { x: -14, 
 export const CARS = [ // x, z, turn, paint
   [2.1, -17, .12, '#7a2f28'], [-2.4, 21, -.1, '#4d6070'], [18, 1.9, 1.52, '#a08a4a'], [-19, -2, 1.66, '#3f5a48'], [11, 25, .06, '#8c8f92'], [15.4, 25.6, -.05, '#5b3550'], [20, 25, .03, '#39506e'], [-10.5, 26, 1.5, '#7d6a55'],
 ];
+/** More of them, all over the valley, in Community Mode only: x, z, turn, paint, type. */
+const PARKED = [
+  [37.4, 18, 0, '#8a4b32', 'sedan'], [-37.4, -28, 3.14, '#46586b', 'van'], [62, -3.2, 1.57, '#6b7f5a', 'pickup'], [-68, 3.3, -1.57, '#a8a294', 'sedan'], [3.3, -76, 3.14, '#7a6a9a', 'sedan'], [-3.3, 83, 0, '#9a4438', 'pickup'], [37.4, -70, 0, '#d0c9b4', 'van'], [-40.5, 74, .1, '#3f6f7a', 'sedan'], [88, -3.4, -1.5, '#5a4a3c', 'van'],
+  [-126, -28, 0, '#44546a', 'van'], [-126, 12, .4, '#77787a', 'sedan'], [119, -64, 0, '#8c3a2e', 'pickup'], [119, 34, 3.14, '#55703f', 'pickup'], [118.5, 118, .1, '#c08a3a', 'pickup'], [7.5, 104, .3, '#b8b2a2', 'sedan'], [38, -158, 1.2, '#4a5a44', 'pickup'], [-26, 131, .9, '#8d8a80', 'van'],
+];
+export const VEHICLES = [...CARS.map(([x, z, yaw, paint], i) => ({ x, z, yaw, paint, type: ['sedan', 'pickup', 'sedan', 'van'][i % 4] })), ...PARKED.map(([x, z, yaw, paint, type]) => ({ x, z, yaw, paint, type }))];
 export const LAMPS = [[-5.2, -5.2, 1], [5.2, 5.2, 1], [5.2, -22, 1], [-5.2, 27, 1], [24, -5.2, 0], [-24, 5.2, 0], [30, 5.2, 0], [-34, -5.2, 0]]; // x, z, is it still burning
 export const FIRES = [[-7.6, 7.4], [8.4, -7.2]];
 export const CRATES = [[7.2, 20.4, 1.1], [8.2, 21.2, .9], [-19.4, 13.2, 1.1], [-8.2, -7.6, 1], [25.6, 20.4, 1.2], [-31.6, 6.4, 1.1], [-30.4, 6.9, .9], [6.9, -27.4, 1.1], [31.8, -23.6, 1.2]];
 export const TREES = [[-8.4, -30, 1.1], [8.4, -8.7, .8], [33.2, -20.8, 1], [-32.6, 31.5, 1.2], [-8, 11.6, .8], [32.8, 11.6, 1.1], [-12, 32.6, 1], [13, -33.4, 1], [33, 34, 1]];
 export const STICK_PILES = [
   [3, 4.1], [7.25, -3], [-7, 10], [-8, -27], [32, 10], [29, 33], [-28, 32],
-  [8, -48], [29, -75], [-6, 56], [61, -65], [94, 37], [-50, 5], [-97, -60],
+  [8, -48], [29, -75], [-6, 56], [61, -65], [94, 37], [-50, 5], [-97, -60], [-3, -118], [-22, -150], [118, -60], [118, 92], [-112, 60], [-112, -60], [60, 108],
 ].map(([x, z], index) => ({ id: `sticks-${index}`, name: 'Fallen sticks', x, z }));
-export const GATHER_TREES = [...TREES, [8, -45, 1.15], [29, -75, 1.2], [-6, 54, 1.05], [61, -63, 1.15], [94, 36, 1.05], [-53, 8, 1.25], [-97, -60, 1.25]]
+export const GATHER_TREES = [...TREES, [8, -45, 1.15], [29, -75, 1.2], [-6, 54, 1.05], [61, -63, 1.15], [94, 36, 1.05], [-53, 8, 1.25], [-97, -60, 1.25], [-5, -110, 1.3], [38, -178, 1.3], [56, -154, 1.2], [30, -159, 1.1], [120, -58, 1.2], [119, 90, 1.15], [-113, 62, 1.3], [-124, 58, 1.2], [-113, -57, 1.25], [62, 106, 1.2], [-60, 107, 1.3]]
   .map(([x, z, size], index) => ({ id: `timber-${index}`, name: 'Timber tree', x, z, size }));
 export const ARRIVAL_SALVAGE = { id: 'arrival-hardware', name: 'Broken hardware', x: 3, z: 6.6, scrap: 'hardware' };
-export const WORKTABLE = { id: 'worktable', name: 'Crafting Table', x: 4.75, z: 9.25 };
+/** Things people dropped in the streets. New ones turn up every day. */
+export const LITTER = [
+  ['cans', 5.4, 1.8], ['phone', -2.6, 12.4], ['cans', -5.4, -1.9], ['radio', 8.6, -4.6], ['pipe', 13.4, 5.4], ['clock', -12.6, 5.6], ['cans', 27.6, 3.6], ['toaster', 34.5, -5.6], ['battery', -20.5, 3.4], ['cans', -34.2, 4.6], ['phone', 2.6, -23.6], ['planks', -5.6, -34.4], ['tools', 5.6, 34.6], ['laptop', -3.2, 45.5], ['cans', 3.2, 62.5], ['lamp', 2.8, -54.5], ['rags', -3.4, -66.5], ['phone', 45.5, 5.6], ['cans', 58.5, -4.2], ['battery', 84.5, -4.2], ['pipe', -45.5, -4.6], ['cans', -62.5, 4.4], ['radio', -88.5, -2.8], ['utensils', 38.5, 33.4], ['cans', -38.5, -44.5], ['tools', -38.6, 38.4], ['planks', 38.4, -66.5], ['phone', 38.6, 84.5],
+  ['planks', -40, 137], ['radio', -20, 135], ['cans', 24, 172], ['battery', -58, 152], ['machinery', 50, 140], ['cans', -112, -4], ['pipe', -128, 4], ['rags', -150, 8], ['phone', -172, 22], ['tools', 138, -70], ['pipe', 136, 36], ['machinery', 134, 119], ['planks', 118, -20], ['cans', -4, -124], ['lamp', 36, -170],
+].map(([scrap, x, z], index) => ({ id: `litter-${index}`, scrap, x, z, qty: ['cans', 'rags', 'planks'].includes(scrap) ? 2 : 1 }));
+export const WORKTABLE = { id: 'worktable', name: 'Crafting Table' };
+/** The table waits in the first shelter, then moves to whichever base you claim. */
 export const worktablePosition = (base) => ({
   ...WORKTABLE,
-  ...(base ? base.type ? { x: base.cx - base.w * .18, z: base.cz + base.door * base.d * .22 } : { x: base.x + 1.65, z: base.z } : {}),
+  ...((base ?? SAFEHOUSES[0]).table ?? { x: base.cx - (Math.min(5, layout(base).half) - .7), z: base.cz + base.door * base.d * .22 }),
 });
+/** The storage locker of your base: by a wall, away from the table and from every door. */
+export function lockerPosition(base) {
+  const at = base ?? SAFEHOUSES[0];
+  if (at.entry) return { x: at.cx - (at.id === 'camp' ? .9 : .4), z: at.cz - at.door * (at.d / 2 - .5), yaw: at.door > 0 ? 0 : Math.PI };
+  const { half, rooms } = layout(at), wide = Math.min(5, half), bench = worktablePosition(at);
+  if (half > 6) return { x: at.cx + wide - .7, z: at.cz + at.door * at.d * .22, yaw: 0 };
+  let best = null, most = -1; // the hall wall, wherever there is the most wall
+  for (const side of [1, -1]) for (let t = -.42; t <= .42; t += .02) {
+    const z = at.cz + at.door * at.d * t, gap = Math.min(...rooms.filter((room) => room.side === side).map(({ doorZ }) => Math.abs(z - doorZ)), 2.4), clear = Math.min(gap, side < 0 ? Math.abs(z - bench.z) - .4 : 9), room = rooms.some((one) => one.side === side && z > one.z0 + .5 && z < one.z1 - .5);
+    if (room && clear > most + .01) { most = clear; best = { x: at.cx + side * (half - .38), z, yaw: -side * Math.PI / 2 }; }
+  }
+  return best;
+}
 export const GRAVES = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) if ((r * 4 + c) % 7 !== 5) GRAVES.push([-18.6 + c * 2.7, -30.5 + r * 4.1, (r * 3 + c * 5) % 4]);
 export const TOWER = { x: -30.5, z: 11.5 }; // the water tower
 /** Where you can buy: what, x, z, price, and which way the board looks. */
@@ -43,6 +71,26 @@ export const BASES = [
   { id: 'camp', name: 'Crossroads Camp', x: 3, z: -5 },
   { id: 'garage', name: 'Motor Pool', x: -14, z: 12 },
 ];
+/** The same two shelters in Community Mode, as buildings. x, z: where you claim it, inside; entry: just outside its only door. */
+const safehouse = (id, name, wall, cx, cz, w, d, door, table) => ({
+  id, name, wall, cx, cz, w, d, h: 4, door, table, x: cx, z: cz + door, entry: { x: cx, z: cz + door * (d / 2 + 1.35) },
+});
+export const SAFEHOUSES = [
+  safehouse('camp', 'Crossroads Camp', '#7b6b52', -12, -12, 11, 9, 1, { x: -15.3, z: -15.7 }),
+  safehouse('garage', 'Motor Pool', '#5f706f', -15, 13, 11, 8, -1, { x: -18.3, z: 16.2 }),
+];
+/** Where the other founders stand when a campaign starts: just ahead of you, in view. */
+export const FOUNDER_SPOTS = [[1, 5.9], [4.9, 6.4]];
+/** Where people wait in a base: close enough together to walk straight from one to the next. */
+export const campSpots = (base) => [[-.13, -.2], [.15, -.2], [-.16, .05], [.16, .15], [.02, -.34]].map(([x, z]) => ({ x: base.cx + x * (base.entry ? base.w : Math.min(3, layout(base).half) * 3.4), z: base.cz + base.door * z * Math.min(base.d, 16) }));
+/** Where people who belong to nobody's outpost can be met. The first two are close to where you start. */
+export const STRANGERS = [
+  { id: 'road-trader', role: 'trader', faction: 'exchange', x: 9.6, z: 7.3 },
+  { id: 'loner', role: 'survivor', x: -5, z: 13.4 },
+  { id: 'north-loner', role: 'survivor', x: 5, z: -40.5 },
+  { id: 'south-trader', role: 'trader', x: -5.2, z: 41.5 },
+  { id: 'west-loner', role: 'survivor', x: -38.5, z: 24 },
+];
 export const FACTIONS = [
   { id: 'lanterns', name: 'The Lanterns', x: -8, z: 5, color: '#9bd79c', trust: 30, detail: 'Rescuers who share food and shelter.' },
   { id: 'exchange', name: 'The Milepost Exchange', x: 11, z: -5, color: '#eac480', trust: 0, detail: 'Traders who deal with anyone who pays.' },
@@ -56,7 +104,8 @@ export const CACHES = [
   { id: 'south', name: 'South Road Cache', x: 4, z: 24, supplies: 5 },
 ];
 
-export const DISTRICT_HALF = 106;
+/** The streets end at TOWN_HALF; the valley around them goes on to DISTRICT_HALF. */
+export const TOWN_HALF = 106, DISTRICT_HALF = VALLEY_HALF;
 const TYPES = {
   Home: ['#73806b', 2, 3, 1, 3],
   Mansion: ['#a39b87', 4, 5, 3, 8],
@@ -70,12 +119,16 @@ const TYPES = {
   School: ['#936d59', 6, 4, 2, 6],
   Mall: ['#a08b70', 8, 5, 3, 9],
   Arena: ['#63777a', 8, 5, 3, 9],
+  Police: ['#5d6f84', 5, 4, 2, 6],
+  'Gun Store': ['#80694a', 4, 3, 1, 4],
+  Grocery: ['#7f8f62', 4, 3, 1, 4], Pharmacy: ['#8fa79b', 4, 3, 1, 4], Clothing: ['#a07a86', 3, 3, 1, 4], Hardware: ['#a17a46', 4, 3, 1, 4], Electronics: ['#5f7894', 4, 3, 1, 4], Apartment: ['#96705c', 3, 3, 1, 4], Motel: ['#b0895f', 3, 3, 1, 4],
+  Prison: ['#8d8f8a', 8, 4, 3, 8], Barn: ['#8f3b2e', 4, 3, 1, 4], Yacht: ['#e9ebe6', 9, 3, 1, 3],
 };
 const site = (id, name, type, cx, cz, w, d, h, door = 1, quarter = 'Town Center') => {
   const [wall, stock, members, tier, strength] = TYPES[type];
-  const scrap = ['Factory', 'Warehouse', 'Garage', 'Arena'].includes(type) ? 'machinery' : ['Diner', 'Home', 'Mansion'].includes(type) ? 'utensils' : 'hardware';
+  const scrap = { Grocery: 'cans', Pharmacy: 'rags', Clothing: 'rags', Hardware: 'tools', Electronics: 'phone', Apartment: 'utensils', Motel: 'rags', Barn: 'tools', Yacht: 'laptop' }[type] ?? (['Factory', 'Warehouse', 'Garage', 'Arena'].includes(type) ? 'machinery' : ['Diner', 'Home', 'Mansion'].includes(type) ? 'utensils' : 'hardware');
   return { id, name, type, quarter, cx, cz, w, d, h, door, wall, stock, members, tier, strength, scrap,
-    x: cx, z: cz + door * (d / 2 + 1.35), loot: { x: cx + w * .23, z: cz - door * d * .23 } };
+    x: cx, z: cz + door * (d / 2 + 1.35), loot: { x: cx + Math.min(5, layout({ id, type, cx, cz, w, d, h, door }).half) * .36, z: cz - door * d * .3 } };
 };
 export const BUILDINGS = [
   ...HOUSES.map((h, i) => site(`old-home-${i}`, ['Alder Cottage', 'Bell Street House', 'North Terrace', 'Pine Street House'][i], 'Home', h.x, h.z, h.w, h.d, h.h, i === 3 ? -1 : 1)),
@@ -105,32 +158,78 @@ export const BUILDINGS = [
   site('workshop', 'Rail Service Workshop', 'Garage', -55, 21, 18, 14, 6, -1, 'Westbank Works'),
   site('sorting', 'County Sorting Depot', 'Warehouse', -82, 41, 28, 23, 8, -1, 'Westbank Works'),
   site('utility', 'Westbank Utilities', 'Office', -63, 77, 22, 19, 7, -1, 'Westbank Works'),
+  site('police-west', 'Westbank Police Station', 'Police', -49.5, -17, 14, 13, 6, 1, 'Westbank Works'),
+  site('police-south', 'Southline Police Station', 'Police', -52, 52, 14, 12, 6, -1, 'Southline'),
+  site('guns-north', 'Longfield Gun Store', 'Gun Store', 48, -48, 12, 10, 5, 1, 'Orchard Heights'),
+  site('guns-south', 'Eastline Gun Store', 'Gun Store', 56, 92, 14, 11, 5, -1, 'Market District'),
+  site('grocery', 'Eastline Grocery', 'Grocery', 72, -12, 14, 11, 5, 1, 'Market District'),
+  site('pharmacy', 'Market Pharmacy', 'Pharmacy', 90, -12, 14, 11, 5, 1, 'Market District'),
+  site('clothing', 'Westbank Outfitters', 'Clothing', -74, 12, 14, 11, 5, -1, 'Westbank Works'),
+  site('hardware', 'Railway Hardware', 'Hardware', -92, 12, 14, 11, 5, -1, 'Westbank Works'),
+  site('phones', 'Southline Phones and Radio', 'Electronics', -14, 92, 14, 11, 5, -1, 'Southline'),
+  site('flats-west', 'Foundry Row Flats', 'Apartment', -50, -78, 14, 11, 8, 1, 'Westbank Works'),
+  site('flats-north', 'Hilltop Flats', 'Apartment', 50, -94, 14, 11, 8, 1, 'Orchard Heights'),
+  site('motel', 'Depot Motel', 'Motel', -84, 62, 14, 11, 4.4, -1, 'Westbank Works'),
+  { ...site('yacht', 'The Meridian Star', 'Yacht', YACHT.x, YACHT.z, YACHT.w, YACHT.d, YACHT.h, -1, 'Dry Lake'), crowd: 6 },
+  { ...site('prison', 'Blackridge Prison', 'Prison', -160, -19, 36, 28, 9, 1, 'Blackridge'), crowd: 9 },
+  site('prison-guards', 'Blackridge Guard House', 'Police', -132, 22, 14, 12, 6, -1, 'Blackridge'),
+  ...FARMS.flatMap(({ id, name, side, house, barn }) => [
+    site(`farm-${id}`, `${name}house`, 'Home', house.x, house.z, 13, 10, 5, side, 'Farmland'),
+    { ...site(`barn-${id}`, `${name} Barn`, 'Barn', barn.x, barn.z, 20, 16, 6, side, 'Farmland'), crowd: 3 },
+  ]),
+  site('lodge', 'Ironback Lodge', 'Home', 48, -170, 13, 10, 5, 1, 'Ironback Mountains'),
 ];
-export const DISTRICT_SPAWNS = [...SPAWNS, ...[-99, -38, 0, 38, 99].flatMap((n) => [[n, -101], [n, 101], [-101, n], [101, n]]), [37, -49], [36, 43], [-39, -35], [-40, 46], [0, -58], [0, 65]];
-export const insideBuilding = (place, point) => Math.abs(point.x - place.cx) < place.w / 2 && Math.abs(point.z - place.cz) < place.d / 2;
+/** Guns on show: three to a police station or gun store, along the side walls. */
+export const RACKS = BUILDINGS.filter(({ type }) => ['Police', 'Gun Store'].includes(type)).flatMap((place) => [[-1, -.27], [1, -.27], [-1, .27]].map(([side, z], i) => ({
+  id: `rack-${place.id}-${i}`, kind: 'rack', name: place.type === 'Police' ? 'weapon locker' : 'display rack', site: place.id, side, reach: 2.1,
+  x: place.cx + side * (place.w / 2 - .7), z: place.cz + z * place.d, ...(i === 2 ? { gun: 'pistol' } : {}),
+})));
+/** Every house has a gun safe by its back wall, and three places where the note with its code could be. */
+export const SAFES = BUILDINGS.filter(({ type }) => ['Home', 'Mansion'].includes(type)).map((place) => {
+  const { id, name, cx, cz, w, d, door } = place;
+  const flat = layout(place).pieces.filter(({ type }) => FURNITURE[type].top).map(({ x, z, h, face }) => ({ x: x + face[0] * .12, y: h + .012, z: z + face[1] * .12 }));
+  // in the back room on the left, in the corner; the note lies on some furniture, or hangs by the front door
+  return { id: `safe-${id}`, kind: 'safe', site: id, name, door, reach: 1.9, x: cx - w / 2 + .64, z: cz - door * (d / 2 - .52), notes: [flat[0], flat.at(-1), { x: cx + 1.5, y: 1.5, z: cz + door * (d / 2 - .18), wall: true }].map((note) => note ?? { x: cx - 1.5, y: 1.5, z: cz + door * (d / 2 - .18), wall: true }) };
+});
+/** Those who did not make it. The first one, near where you start, always has a pistol. */
+export const CORPSES = [[7.4, 1.6, 2.2, 'pistol'], [2.4, -32, .6], [-27.5, -3.2, 1.9], [23, -3.2, 4], [3.2, 31.5, 5.1], [-39, 14, .3], [38.6, -24, 2.8], [-44, -7.4, 3.5], [61, -39.5, 1.2], [-3, -73, 4.6], [38.5, 47, .9], [-36, 58, 5.6], [-22, 137, 1.4], [-126, -8, 3.9], [128, -62, .7], [-8, -160, 2.4]]
+  .map(([x, z, yaw, gun], index) => ({ id: `corpse-${index}`, kind: 'corpse', name: 'body', x, z, yaw, reach: 1.7, ...(gun ? { gun } : {}) }));
+export const GLOVE_BOXES = VEHICLES.map(({ x, z }, index) => ({ id: `glove-${index}`, car: index, kind: 'glove', name: 'glove compartment', x, z, reach: 2.2 }));
+export const GUN_SPOTS = [...RACKS, ...CORPSES, ...GLOVE_BOXES];
+export const DISTRICT_SPAWNS = [...SPAWNS, ...[-99, -38, 0, 38, 99].flatMap((n) => [[n, -101], [n, 101], [-101, n], [101, n]]), [37, -49], [36, 43], [-39, -35], [-40, 46], [0, -58], [0, 65],
+  [-60, 140], [-20, 172], [30, 130], [70, 150], [0, 106], [-130, 5], [-170, 28], [-138, -30], [-112, 20], [-112, -24], [-110, 80], [-110, -100], [124, -20], [180, -66], [152, -40], [120, 40], [186, 60], [152, 65], [116, 120], [184, 122], [150, 150], [118, 180], [0, -118], [-25, -145], [10, -166], [50, -152]].filter(([x, z]) => !SAFEHOUSES.some((place) => insideBuilding(place, { x, z })));
+export function insideBuilding(place, point) { return Math.abs(point.x - place.cx) < place.w / 2 && Math.abs(point.z - place.cz) < place.d / 2; }
+const doorWidth = ({ w }) => w >= 25 ? 4 : 2.6;
+/** The openings of a building, as the solid boxes that shut them. A shelter has one, other buildings one at each end. */
+export const doorways = (place) => (place.entry ? [place.door] : [-1, 1]).map((edge) => {
+  const x = place.cx, z = place.cz + edge * place.d / 2, width = doorWidth(place);
+  return { x, z, width, edge, x0: x - width / 2, x1: x + width / 2, z0: z - .16, z1: z + .16, h: 2.7 };
+});
 export function buildingWalls(place) {
-  const { cx, cz, w, d, h } = place, width = w >= 25 ? 4 : 2.6;
+  const { cx, cz, w, d, h } = place, width = doorWidth(place);
   const wall = (x, z, span, depth) => ({ x0: x - span / 2, x1: x + span / 2, z0: z - depth / 2, z1: z + depth / 2, h });
   const segment = (w - width) / 2;
   return [
-    ...[-1, 1].flatMap((edge) => [-1, 1].map((side) => wall(cx + side * (width + segment) / 2, cz + edge * d / 2, segment, .32))),
+    ...[-1, 1].flatMap((edge) => place.entry && edge !== place.door ? [wall(cx, cz + edge * d / 2, w, .32)]
+      : [-1, 1].map((side) => wall(cx + side * (width + segment) / 2, cz + edge * d / 2, segment, .32))),
     ...[-1, 1].map((edge) => wall(cx + edge * w / 2, cz, .32, d)),
-    ...(w < 13 ? [] : [-1, 1].map((side) => ({ ...wall(cx + side * (w * .36), cz, w * .21, .25), h: 2.45 }))),
   ];
 }
 
 /** Everything you can't walk through: { x0, x1, z0, z1, h }. */
 export function solids(expanded = false) {
   const list = [], add = (x, z, w, d, h, y0 = 0) => list.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h, y0 });
-  if (expanded) list.push(...BUILDINGS.flatMap(buildingWalls));
+  if (expanded) list.push(...[...BUILDINGS, ...SAFEHOUSES].flatMap(buildingWalls), ...valleySolids(), ...BUILDINGS.flatMap((place) => { const { walls, boxes } = layout(place); return [...walls, ...boxes]; }));
   else {
     for (const b of HOUSES) add(b.x, b.z, b.w, b.d, b.h + 1.6);
     add(CHURCH.x, CHURCH.z, CHURCH.w, CHURCH.d, CHURCH.h + 3); add(CHURCH.tower.x, CHURCH.tower.z, CHURCH.tower.w, CHURCH.tower.w, 18);
     add(DINER.x, DINER.z, DINER.w, DINER.d, DINER.h + .4); add(GARAGE.x, GARAGE.z, GARAGE.w, GARAGE.d, GARAGE.h + .4);
   }
   if (!expanded) { const c = GARAGE.canopy; for (const a of [-1, 1]) for (const b of [-1, 1]) add(c.x + a * (c.w / 2 - .5), c.z + b * (c.d / 2 - .5), .4, .4, c.h); for (const e of [-1.7, 1.7]) add(c.x + e, c.z, .7, 1.1, 1.7); }
-  for (const [x, z, turn] of CARS) { const s = Math.abs(Math.sin(turn)), c = Math.abs(Math.cos(turn)); add(x, z, 1.85 * c + 4.2 * s, 1.85 * s + 4.2 * c, 1.25); }
+  if (expanded) VEHICLES.forEach((car, i) => list.push(...carBoxes(car).map((box) => ({ ...box, car: i })))); // main.js puts them where they stand by now
+  else for (const [x, z, turn] of CARS) { const s = Math.abs(Math.sin(turn)), c = Math.abs(Math.cos(turn)); add(x, z, 1.85 * c + 4.2 * s, 1.85 * s + 4.2 * c, 1.25); }
   for (const [x, z] of LAMPS) add(x, z, .3, .3, 5); for (const [x, z] of FIRES) add(x, z, .75, .75, 1);
+  if (expanded) for (const { x, z } of SAFES) add(x, z, .8, .62, 1.5);
   if (expanded) for (const { x, z, size } of GATHER_TREES) add(x, z, .45 * size, .45 * size, .5);
   else {
     for (const [x, z, s] of CRATES) add(x, z, s, s, s);
@@ -140,3 +239,7 @@ export function solids(expanded = false) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) add(TOWER.x + a * 1.7, TOWER.z + b * 1.7, .3, .3, 9); add(0, 0, 3.6, 3.6, 1.1); add(0, 0, 1.1, 1.1, 4);
   return Object.assign(list, expanded ? { half: DISTRICT_HALF } : {});
 }
+
+export { HARVEST };
+/** Every fridge, wardrobe and toolbox in town. */
+export const CONTAINERS = BUILDINGS.flatMap(containers);

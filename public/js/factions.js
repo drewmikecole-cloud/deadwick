@@ -23,17 +23,19 @@ export function buildFactions(scene, solids) {
     scene.add(flag);
     const field = new Field(solids);
     field.aim(site.x, site.z);
-    const group = { site, flag, field, post: null, trust: site.trust, lastAid: 0, people: [] };
+    const group = { site, flag, colors, met: true, field, post: null, trust: site.trust, lastAid: 0, truceUntil: 0, people: [] };
     for (const side of [-1, 1]) {
       const index = FACTIONS.indexOf(site), variant = side > 0 ? 1 : 0;
-      const actor = character({ skin: (index + variant) % 4, face: (index + variant) % 3, hair: (index + variant) % 5, hairStyle: index, body: (index + variant) % 3, garment: index, outfit: [0,3,1][index], gear: variant ? 1 : 2 });
+      const look = { sex: variant, unique: index * 7 + variant, skin: (index + variant) % 4, face: (index + variant) % 3, hair: (index + variant) % 5, hairStyle: index, body: (index + variant) % 3, garment: index, outfit: [0,3,1][index], gear: variant ? 1 : 2 };
+      const actor = character({ ...look });
+      actor.hold();
       const model = actor.root, weapon = actor.weaponSocket;
       // The grip follows the skinned rig's right hand.
       weapon.rotation.x = .35;
       part(weapon, gear, .064, .077, .21, .01, .038, .059);
       const flash = part(weapon, flashMaterial, .105, .082, .12, .01, .038, .208);
       scene.add(model);
-      group.people.push({ group, actor, model, flash, side, x: site.x, z: site.z, health: HUMANS.health });
+      group.people.push({ id: `${site.id}-${variant}`, look, group, actor, model, flash, side, x: site.x, z: site.z, health: HUMANS.health });
     }
     return group;
   });
@@ -42,7 +44,11 @@ export function buildFactions(scene, solids) {
   function setTerrain(terrain) {
     if (terrain === solids) return;
     solids = terrain;
-    for (const group of groups) group.field = new Field(solids);
+    for (const group of groups) {
+      const home = group.home ?? group.site;
+      group.field = new Field(solids);
+      group.field.aim(home.x, home.z);
+    }
   }
   function station(group, post, move = true) {
     group.post = post;
@@ -60,7 +66,7 @@ export function buildFactions(scene, solids) {
   function reset() {
     for (const group of groups) {
       group.trust = group.site.trust;
-      group.lastAid = 0;
+      group.lastAid = group.truceUntil = 0;
       station(group, null, false);
       for (const person of group.people) {
         const { site } = group;
@@ -75,7 +81,7 @@ export function buildFactions(scene, solids) {
       const { group } = person;
       const dx = player.x - person.x, dz = player.z - person.z, distance = Math.hypot(dx, dz);
       const sees = distance < HUMANS.notice * (.68 + .32 * light) && clear(person.x, person.z, player.x, player.z, solids, .1);
-      const hostile = factionStanding(group.trust) === 'Hostile';
+      const hostile = factionStanding(group.trust) === 'Hostile' && group.truceUntil <= time;
       person.alert = hostile && sees ? 5 : Math.max(0, person.alert - dt);
       person.aim -= dt;
       person.flashTime -= dt;
@@ -107,7 +113,7 @@ export function buildFactions(scene, solids) {
     }
   }
   function draw(visible) {
-    for (const group of groups) group.flag.visible = visible;
+    for (const group of groups) { group.flag.visible = visible; group.colors.color.set(group.met ? group.site.color : '#8b8883'); }
     for (const person of people) {
       person.model.visible = visible && person.health > 0;
       person.model.position.set(person.x, 0, person.z);

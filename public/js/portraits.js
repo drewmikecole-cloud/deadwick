@@ -2,23 +2,23 @@ import * as T from '../vendor/three.module.js';
 import { character } from './characters.js';
 
 export function portraits(renderer) {
-  const size = 128, cache = new Map();
-  const target = new T.WebGLRenderTarget(size, size, { colorSpace: T.SRGBColorSpace });
+  const size = 224, cache = new Map();
+  const target = new T.WebGLRenderTarget(size, size, { colorSpace: T.SRGBColorSpace, samples: 4 });
   const pixels = new Uint8Array(size * size * 4);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const context = canvas.getContext('2d');
   const image = context.createImageData(size, size);
-  const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, .05, 12);
-  scene.background = new T.Color('#354641');
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(23, 1, .05, 12);
+  scene.background = new T.Color('#4a4030');
   const luminaire = new T.DirectionalLight('#fff0d8', 1.65);
   luminaire.position.set(-2, 3, 4);
   scene.add(luminaire, new T.HemisphereLight('#dfedf1', '#777b72', 1.8));
   function render(key) {
     const model = character(JSON.parse(key)), previous = renderer.getRenderTarget();
-    model.root.rotation.y = -.35;
-    camera.position.set(.14, 1.61 * model.height, 1.23);
-    camera.lookAt(0, 1.54 * model.height, 0);
+    model.root.rotation.y = -.3;
+    camera.position.set(.1, model.eyeY + .01, 1.02);
+    camera.lookAt(0, model.eyeY - .03, 0);
     scene.add(model.root);
     try {
       renderer.setRenderTarget(target);

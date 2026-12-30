@@ -1,4 +1,5 @@
-import { newSurvivor, TRAITS } from './rules.js';
+import { CHILD, isChild, newNature, settleNature } from './natures.js';
+import { newSurvivor, TRAITS, MELEE, loadout } from './rules.js';
 
 const KEY = 'lost-hope.campaigns.v1';
 export const PALETTES = {
@@ -8,21 +9,31 @@ export const PALETTES = {
   garment: [['Hoodie', ''], ['Raincoat', ''], ['Field jacket', '']],
   body: [['Lean', ''], ['Average', ''], ['Broad', '']],
   face: [['Oval', ''], ['Square', ''], ['Angular', '']],
-  hairStyle: [['Cropped', ''], ['Swept', ''], ['Tied back', '']],
-  gear: [['Daypack', ''], ['Watch cap', ''], ['Utility vest', '']],
+  hairStyle: [['Cropped', ''], ['Swept', ''], ['Tied back', ''], ['Bob', ''], ['Long', ''], ['Braid', ''], ['Curls', ''], ['Shaved', '']],
+  sex: [['Male', ''], ['Female', '']],
+  age: [['Young', ''], ['Middle-aged', ''], ['Older', ''], ['Child', '']],
+  beard: [['Clean-shaven', ''], ['Stubble', ''], ['Beard', '']],
+  gear: [['Small backpack', ''], ['Watch cap', ''], ['Utility vest', '']],
 };
 export const escapeText = (text) => String(text).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 export function profile(roster) {
-  return { ...newSurvivor(roster), id: crypto.randomUUID(), look: Object.fromEntries(
-    Object.entries(PALETTES).map(([part, options]) => [part, Math.floor(Math.random() * options.length)]),
+  const member = { ...newSurvivor(roster), ...loadout(MELEE[Math.floor(Math.random() * MELEE.length)]), id: crypto.randomUUID(), look: Object.fromEntries(
+    [...Object.entries(PALETTES).map(([part, options]) => [part, Math.floor(Math.random() * options.length)]), ['unique', Math.floor(Math.random() * 1e6)]], // unique: the shape of their face
   ) };
+  const r = Math.random();
+  member.look.age = r < .4 ? 0 : r < .7 ? 1 : r < .9 ? 2 : CHILD;
+  return settleNature(member);
 }
 export function newCrew() {
   const crew = [];
   const silhouettes = PALETTES.garment.map((_, i) => i);
   while (crew.length < 3) {
     const member = profile(crew);
+    if (isChild(member) && (!crew.length || crew.some(isChild))) member.look.age = 0; // somebody has to lead, and one child is plenty
+    if (member.look.age !== CHILD && member.persona) Object.assign(member, newNature(member.look.age));
+    if (!crew.length && member.courage === 'helpless') member.courage = 'steady';
     [member.look.garment] = silhouettes.splice(Math.floor(Math.random() * silhouettes.length), 1);
+    if (!isChild(member)) Object.assign(member, loadout(MELEE[crew.length])); // one of each to start with
     if (member.look.garment === 2) member.look.gear = 0;
     crew.push(member);
   }
@@ -33,12 +44,14 @@ export function portrait(look) {
   return `<span class="survivor-portrait" aria-hidden="true" data-portrait="${escapeText(JSON.stringify(look ?? {}))}"></span>`;
 }
 export function legacyProfile(member) {
-  return { id: member.id, name: member.name, trait: TRAITS.findIndex((trait) => trait.name === member.trait.name), look: { ...member.look } };
+  return { id: member.id, name: member.name, trait: TRAITS.findIndex((trait) => trait.name === member.trait.name), look: { ...member.look }, courage: member.courage, persona: member.persona };
 }
 export function fromLegacy(member, roster) {
   const fresh = profile(roster), trait = TRAITS[member.trait] ?? fresh.trait;
   const most = trait.maxHealth ?? 100;
-  return { ...fresh, name: member.name, trait, look: { ...member.look }, most, health: most };
+  const back = { ...fresh, name: member.name, trait, look: { ...member.look }, courage: member.courage, persona: member.persona, most, health: most };
+  if (!isChild(back) && !back.gun) Object.assign(back, loadout(MELEE[0]));
+  return settleNature(back);
 }
 export function readCampaigns() {
   try {

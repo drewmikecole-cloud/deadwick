@@ -53,7 +53,7 @@ export function trainIntro(crew) {
   scene.add(ambient, cabin, emergency, moon, aisleFill);
   const people = crew.map((member) => character(member.look));
   const infected = Array.from({ length: 7 }, (_, i) => {
-    const model = character({ skin: i % 4, hair: i % 5, outfit: i % 5, body: i % 3, garment: i % 3, gear: (i + 1) % 3 });
+    const model = character({ sex: i % 2, unique: i * 11, hairStyle: i % 7, skin: i % 4, hair: i % 5, outfit: i % 5, body: i % 3, garment: i % 3, gear: (i + 1) % 3 });
     model.infect(true); return model;
   });
   for (const actor of [...people, ...infected]) scene.add(actor.root);

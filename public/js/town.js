@@ -19,6 +19,8 @@ float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i)
 {vec3 a=abs(vN);vec2 p=a.y>.75?vW.xz:a.x>a.z?vW.zy:vW.xy;float k=1.;
 if(vPat>.5&&vPat<1.5){float b=fract(p.y*4.2);k=.62+.38*smoothstep(0.,.16,b);k*=.88+.2*h2(vec2(floor(p.y*4.2),floor(p.x*.45+h2(vec2(floor(p.y*4.2),3.))*9.)));}
 else if(vPat>1.5&&vPat<2.5){float r=floor(p.y*5.);vec2 q=vec2(p.x*2.4+mod(r,2.)*.5,p.y*5.);vec2 f=fract(q);k=(smoothstep(0.,.09,f.x)*smoothstep(0.,.16,f.y))*.45+.55;k*=.8+.35*h2(floor(q));}
+else if(vPat>3.5&&vPat<4.5){vec2 q=p*.62+n2(p*.7)*.35,i=floor(q),f=fract(q);float d1=9.,d2=9.;for(int b=-1;b<=1;b++)for(int a=-1;a<=1;a++){vec2 o=vec2(a,b),r=o+vec2(h2(i+o),h2(i+o+7.3))*.8-f;float e=dot(r,r);if(e<d1){d2=d1;d1=e;}else if(e<d2)d2=e;}k=.34+.66*smoothstep(.02,.13,sqrt(d2)-sqrt(d1));}
+else if(vPat>4.5){k=.66+.34*smoothstep(.1,.6,abs(fract(p.x*.52)-.5)*2.);}
 else if(vPat>2.5){float r=floor(vW.y*4.6);vec2 q=vec2(dot(vW.xz,vec2(1.))*2.2+mod(r,2.)*.5,vW.y*4.6);vec2 f=fract(q);k=(.6+.4*smoothstep(0.,.3,f.y))*(.72+.4*h2(floor(q)));}
 float g=n2(p*1.1)*.6+n2(p*5.3)*.3+n2(p*17.)*.1;k*=.6+.62*g;k*=.72+.28*smoothstep(0.,1.4,vW.y);diffuseColor.rgb*=k;}`);
   };
@@ -85,7 +87,7 @@ export function buildTown(scene, { low }) {
   kit.at(TOWER.x, 0, TOWER.z, 0, (k) => { for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod('#4d3f36', .11, .13, 9.2, a * 1.55, 4.6, b * 1.55, 6, { rz: a * .03, rx: -b * .03 }); for (const y of [2.6, 5.6, 8.6]) for (const e of [-1, 1]) k.box('#4d3f36', 3.2, .1, .1, 0, y, e * 1.6).box('#4d3f36', .1, .1, 3.2, e * 1.6, y, 0); k.rod('#6d4b3a', 2.3, 2.3, 3.2, 0, 10.8, 0, 18, { pat: 1 }).add('#3b3130', new T.ConeGeometry(2.6, 1.3, 18), 0, 13, 0); });
   // the fountain in the middle of the crossing, dry, with an angel
   kit.rod('#66665f', 1.95, 2.05, .75, 0, .38, 0, 20).rod('#101614', 1.7, 1.7, .05, 0, .76, 0, 20).rod('#737169', .5, .7, 1.9, 0, .95, 0, 12).rod('#7d7b72', .62, .5, .2, 0, 1.95, 0, 12).add('#86847a', new T.ConeGeometry(.42, 1.35, 10), 0, 2.7, 0).ball('#86847a', .19, 0, 3.5, 0); for (const e of [-1, 1]) kit.add('#86847a', new T.ConeGeometry(.3, 1.5, 4), e * .45, 3.1, -.16, { rz: -e * .5, s: [1, 1, .25] }).add('#86847a', new T.CapsuleGeometry(.07, .5, 4, 8), e * .2, 3, .24, { rx: -1.1, rz: e * .3 });
-  for (const [x, z, turn, paint] of CARS) kit.at(x, 0, z, turn, (k) => car(k, paint));
+  for (const [x, z, turn, paint] of CARS) original.at(x, 0, z, turn, (k) => car(k, paint));
   for (const [x, z, s] of CRATES) original.at(x, s / 2, z, 0, (k) => { k.box('#6a5136', s, s, s, 0, 0, 0, { pat: 1 }); for (const a of [-1, 1]) for (const b of [-1, 1]) k.box('#4b3825', .1, s + .02, .1, a * (s / 2 - .04), 0, b * (s / 2 - .04)).box('#4b3825', s + .02, .1, .1, 0, a * (s / 2 - .04), b * (s / 2 - .04)); });
 
   // street lamps, and barrels with fire in them
@@ -111,7 +113,7 @@ void main(){vec2 p=vec2(u.x*2.-1.,u.y);p.x+=(n(vec2(p.x*2.+s,u.y*3.-t*2.6))-.5)*
   }
 
   // boards that say what you can buy
-  const icons = { shotgun: ['SHOTGUN', '#ffb14a'], rifle: ['RIFLE', '#ff7b5a'], ammo: ['AMMO', '#7fd6ff'], health: ['TOUGHER', '#8dff9a'] }, boards = SHOPS.map((s) => { const [word, color] = icons[s.kind], t = canvasTex(512, 256, (g) => { g.fillStyle = '#0b0f10'; g.fillRect(0, 0, 512, 256); g.strokeStyle = color; g.lineWidth = 10; g.strokeRect(12, 12, 488, 232); g.fillStyle = color; g.textAlign = 'center'; g.font = '900 88px "Arial Narrow",Impact,sans-serif'; g.fillText(word, 256, 122, 440); g.font = '700 62px "Arial Narrow",Arial,sans-serif'; g.fillStyle = '#f2ead6'; g.fillText(s.cost + ' points', 256, 206, 440); }), m = new T.Mesh(new T.BoxGeometry(1.5, .75, .06), [0, 1, 2, 3, 4, 5].map((i) => new T.MeshBasicMaterial(i === 4 ? { map: t } : { color: '#15191a' }))); m.position.set(s.x, 1.75, s.z); m.rotation.y = s.yaw; scene.add(m); const post = new T.Mesh(new T.BoxGeometry(.09, 1.5, .09), new T.MeshLambertMaterial({ color: '#4a3a28' })); post.position.set(s.x, .75, s.z); scene.add(post); return m; });
+  const icons = { shotgun: ['SHOTGUN', '#ffb14a'], rifle: ['RIFLE', '#ff7b5a'], ammo: ['AMMO', '#7fd6ff'], health: ['TOUGHER', '#8dff9a'] }, boards = SHOPS.map((s) => { const [word, color] = icons[s.kind], t = canvasTex(512, 256, (g) => { g.fillStyle = '#0b0f10'; g.fillRect(0, 0, 512, 256); g.strokeStyle = color; g.lineWidth = 10; g.strokeRect(12, 12, 488, 232); g.fillStyle = color; g.textAlign = 'center'; g.font = '900 88px "Arial Narrow",Impact,sans-serif'; g.fillText(word, 256, 122, 440); g.font = '700 62px "Arial Narrow",Arial,sans-serif'; g.fillStyle = '#f2ead6'; g.fillText(s.cost + ' points', 256, 206, 440); }), m = new T.Mesh(new T.BoxGeometry(1.5, .75, .06), [0, 1, 2, 3, 4, 5].map((i) => new T.MeshBasicMaterial(i === 4 ? { map: t } : { color: '#15191a' }))); m.position.set(s.x, 1.75, s.z); m.rotation.y = s.yaw; scene.add(m); const post = new T.Mesh(new T.BoxGeometry(.09, 1.5, .09), new T.MeshLambertMaterial({ color: '#4a3a28' })); post.position.y = -1; m.add(post); return m; });
   { const t = canvasTex(1024, 256, (g) => { g.shadowColor = '#ff3b5e'; g.shadowBlur = 34; g.fillStyle = '#ffd3da'; g.font = '900 190px "Arial Narrow",Impact,sans-serif'; g.textAlign = 'center'; for (let i = 0; i < 3; i++) g.fillText('DINER', 512, 196); }), m = new T.Mesh(new T.PlaneGeometry(6, 1.5), new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); m.position.set(DINER.x, DINER.h + 1.1, DINER.z - DINER.d / 2); m.rotation.y = PI; scene.add(m); const l = new T.PointLight('#ff3b5e', 16, 12, 1.7); l.position.set(DINER.x, DINER.h + .9, DINER.z - DINER.d / 2 - 1.2); scene.add(l); lamps.push({ l, m, power: 16, bad: true }); }
 
   // night sky: a big moon, thin cloud and stars
@@ -122,7 +124,7 @@ void main(){vec3 e=normalize(d),m=normalize(vec3(.45,.42,-.79));float y=max(e.y,
   const ambient = new T.HemisphereLight('#8fb0d6', '#2c3226', 1.9); scene.add(ambient); const moon = new T.DirectionalLight('#a9c4ff', 2.1); moon.castShadow = !low; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; scene.add(moon, moon.target);
   const nightFog = new T.Color(FOG), dayFog = new T.Color('#9fb6c4');
   const moonColor = new T.Color('#a9c4ff'), sunColor = new T.Color('#fff0cc');
-  return { boards, roundOnly, step(t, p, daylight = 0) {
+  return { boards, roundOnly, beyond, step(t, p, daylight = 0) {
     uniforms.t.value = t;
     uniforms.daylight.value = daylight;
     ambient.intensity = 1.9 + daylight * .65;

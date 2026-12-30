@@ -18,6 +18,19 @@ const sounds = {
   pistol() { hiss(.16, .75, 'lowpass', 5200, 300); tone('triangle', 190, 45, .13, .7); hiss(.5, .1, 'bandpass', 900, 200, { at: .03 }); },
   shotgun() { hiss(.34, 1.1, 'lowpass', 4200, 140); tone('triangle', 130, 30, .28, 1); hiss(.9, .16, 'bandpass', 600, 120, { at: .05 }); hiss(.05, .3, 'highpass', 2200, 1500, { at: .36 }); hiss(.05, .35, 'highpass', 1800, 2600, { at: .52 }); },
   rifle() { hiss(.12, .6, 'lowpass', 6400, 500); tone('square', 150, 50, .08, .3, { low: 900 }); hiss(.35, .07, 'bandpass', 1100, 250, { at: .02 }); },
+  carbine() { hiss(.13, .65, 'lowpass', 5800, 420); tone('square', 165, 48, .09, .32, { low: 900 }); hiss(.4, .08, 'bandpass', 1000, 230, { at: .02 }); },
+  hunting() { hiss(.3, 1, 'lowpass', 5200, 160); tone('triangle', 150, 32, .25, .9); hiss(1.2, .16, 'bandpass', 700, 130, { at: .06 }); hiss(.05, .3, 'highpass', 2200, 1500, { at: .5 }); hiss(.05, .3, 'highpass', 1700, 2300, { at: .68 }); },
+  crash() { hiss(.4, .9, 'lowpass', 1800, 120); tone('triangle', 90, 34, .3, .7); for (const at of [.05, .14, .25]) hiss(.07, .3, 'bandpass', 2600, 1200, { at, q: 4 }); },
+  start() { for (const at of [0, .16, .32]) tone('sawtooth', 70, 90, .13, .22, { at, low: 500 }); tone('sawtooth', 60, 120, .5, .3, { at: .5, low: 700 }); },
+  gas() { for (const at of [0, .3, .6, .9]) hiss(.28, .26, 'bandpass', 500, 800, { at, q: 3 }); },
+  swing() { hiss(.17, .26, 'bandpass', 500, 1900, { q: 1.4 }); },
+  crossbow() { hiss(.07, .4, 'bandpass', 1700, 500, { q: 2 }); tone('triangle', 240, 90, .14, .4); hiss(.2, .08, 'highpass', 2600, 1500, { at: .03 }); },
+  safe() { for (const at of [0, .1, .2, .3]) tone('square', 1250, 1250, .04, .07, { at, low: 3000 }); hiss(.12, .4, 'lowpass', 900, 200, { at: .5 }); tone('triangle', 110, 60, .25, .35, { at: .5 }); },
+  radio() { hiss(.5, .22, 'bandpass', 1800, 900, { q: 3 }); for (const at of [.1, .24, .38]) tone('square', 880, 880, .07, .07, { at, low: 2400 }); hiss(.8, .1, 'bandpass', 1200, 1500, { at: .5, q: 4 }); },
+  dig() { hiss(.16, .4, 'bandpass', 900, 300, { q: 1.2 }); hiss(.22, .22, 'lowpass', 700, 200, { at: .2 }); },
+  build() { for (const at of [0, .13]) { hiss(.05, .4, 'bandpass', 1500, 700, { at, q: 2 }); tone('triangle', 190, 120, .07, .3, { at }); } },
+  thud(pan) { hiss(.1, .4, 'lowpass', 500, 120, { pan }); tone('sine', 95, 50, .12, .4, { pan }); },
+  break() { hiss(.35, .7, 'lowpass', 2400, 200); for (const at of [.04, .12, .2]) hiss(.06, .35, 'bandpass', 1300, 500, { at, q: 2 }); },
   empty() { hiss(.03, .3, 'highpass', 3000, 2600); },
   reload() { hiss(.05, .28, 'highpass', 1700, 2300, { at: .12 }); hiss(.06, .32, 'bandpass', 1300, 900, { at: .55, q: 2 }); hiss(.04, .36, 'highpass', 2500, 1900, { at: .85 }); },
   hit(pan) { hiss(.09, .4, 'lowpass', 1500, 250, { pan }); tone('sine', 170, 70, .08, .25, { pan }); },
@@ -32,4 +45,13 @@ const sounds = {
   over() { for (const [f, a] of [[220, 0], [196, .45], [147, .95]]) tone('sawtooth', f, f * .96, 1.5, .18, { at: a, attack: .06, low: 800 }); },
   heart() { tone('sine', 62, 40, .13, .5); tone('sine', 55, 36, .15, .4, { at: .2 }); },
 };
+let motor = null;
+/** The engine of the car you drive, louder and higher the faster it goes; null turns it off. */
+export function engine(speed) {
+  if (!ac) return;
+  if (speed === null || muted) { if (motor) { const { a, b, g } = motor; g.gain.setTargetAtTime(0, now(), .08); a.stop(now() + .4); b.stop(now() + .4); motor = null; } return; }
+  if (!motor) { const a = ac.createOscillator(), b = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); a.type = 'sawtooth'; b.type = 'square'; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; a.connect(f); b.connect(f); f.connect(g); g.connect(out); a.start(); b.start(); motor = { a, b, f, g }; }
+  const v = Math.abs(speed), gear = v < 5 ? v / 5 : v < 10 ? .45 + (v - 5) / 9 : .5 + (v - 10) / 14, note = 38 + gear * 52;
+  motor.a.frequency.setTargetAtTime(note, now(), .06); motor.b.frequency.setTargetAtTime(note * .5, now(), .06); motor.f.frequency.setTargetAtTime(320 + v * 34, now(), .1); motor.g.gain.setTargetAtTime(.1 + v * .006, now(), .1);
+}
 export const play = (name, ...a) => { if (ac && !muted && ac.state === 'running') sounds[name](...a); };

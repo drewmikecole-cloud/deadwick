@@ -5,7 +5,35 @@ export const GUNS = {
   pistol: { name: 'Pistol', damage: 34, pellets: 1, spread: .012, every: .17, clip: 12, spare: Infinity, reload: 1.15, auto: false, kick: .022, range: 70 },
   shotgun: { name: 'Shotgun', damage: 19, pellets: 9, spread: .062, every: .8, clip: 6, spare: 36, reload: 2.1, auto: false, kick: .07, range: 28 },
   rifle: { name: 'Rifle', damage: 31, pellets: 1, spread: .018, every: .105, clip: 30, spare: 150, reload: 1.8, auto: true, kick: .014, range: 90 },
+  crossbow: { name: 'Crossbow', damage: 130, pellets: 1, spread: .008, every: .5, clip: 1, spare: 14, reload: 1.7, auto: false, kick: .02, range: 60, quiet: true },
+  carbine: { name: 'Carbine', damage: 46, pellets: 1, spread: .01, every: .19, clip: 20, spare: 100, reload: 1.7, auto: false, kick: .018, range: 105 },
+  hunting: { name: 'Hunting Rifle', damage: 145, pellets: 1, spread: .003, every: 1.05, clip: 5, spare: 30, reload: 2.3, auto: false, kick: .055, range: 150 },
+  // melee: reach in metres; cleave is how many one swing can hit
+  bat: { name: 'Baseball Bat', melee: true, damage: 42, every: .62, reach: 2.3, cleave: 3, shove: .5, clip: 1, spare: 0, auto: true, kick: .012, range: 0 },
+  machete: { name: 'Machete', melee: true, damage: 52, every: .54, reach: 2.15, cleave: 1, shove: .2, clip: 1, spare: 0, auto: true, kick: .01, range: 0 },
+  crowbar: { name: 'Crowbar', melee: true, damage: 68, every: .78, reach: 2.2, cleave: 1, shove: .4, clip: 1, spare: 0, auto: true, kick: .014, range: 0 },
 };
+export const MELEE = Object.keys(GUNS).filter((id) => GUNS[id].melee), LONG_ARMS = ['shotgun', 'rifle', 'crossbow', 'carbine', 'hunting'], RIFLES = ['rifle', 'carbine', 'hunting'];
+export const loadout = (id) => ({ gun: id, own: { [id]: { clip: GUNS[id].clip, spare: GUNS[id].spare } } });
+
+/** A number from 0 to 1 that is always the same for one save and one place. */
+export function roll(seed, id) {
+  let h = seed >>> 0;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0;
+  h = Math.imul(h ^ h >>> 15, 2246822519) >>> 0;
+  return ((h ^ h >>> 13) >>> 0) / 4294967296;
+}
+/** What is waiting at a place: the id of a gun, or null for a bit of scrap. */
+export function gunAt({ id, kind, gun }, seed) {
+  const r = roll(seed, id);
+  if (gun) return gun;
+  if (kind === 'safe' || kind === 'rack') return LONG_ARMS[Math.floor(r * LONG_ARMS.length)];
+  if (kind === 'corpse') return r < .5 ? 'pistol' : r < .65 ? 'shotgun' : r < .73 ? 'crossbow' : r < .8 ? 'hunting' : null;
+  return r < .45 ? 'pistol' : null; // glove compartments
+}
+/** Which of its hiding places the note with a safe's code is in. */
+export const noteOf = (safe, seed) => safe.notes[Math.floor(roll(seed, safe.id + '-note') * safe.notes.length)];
+export const safeCode = (seed, id) => String(1000 + Math.floor(roll(seed, id + '-code') * 9000));
 export const KINDS = {
   walker: { health: 1, speed: 1.25, damage: 16, size: 1, points: 60 },
   runner: { health: .7, speed: 3.7, damage: 12, size: .94, points: 80 },
@@ -28,26 +56,55 @@ export const SHELTERS = [
 ];
 export const COMMUNITY = {
   starters: 3, startingSupplies: 2, recruitCost: 3, claimRange: 2.8, cacheRange: 2.1,
-  homeRange: 5, claimThreatRange: 6, firstWaveDelay: 3, waveSupplies: 2,
+  homeRange: 5, doorRange: 2.8, claimThreatRange: 6, firstWaveDelay: 3, waveSupplies: 2,
   infirmaryRecovery: 22, defendedDamage: .65, regroupTime: 1.5,
 };
+
+/** People walking with you: speeds in m/s, distances in metres. */
+export const SQUAD = { walk: 3.4, jog: 5.2, run: 7.8, stop: 2, slack: .7, radius: .32, room: .85, talkRange: 3, stuckTime: 3 };
 
 export const DAY_SECONDS = 90, INFECTION_SECONDS = DAY_SECONDS * 2;
 export const CAMPAIGN = { firstEncounter: 12, roamingGap: 13, darkGap: 8, maxRoamers: 6, leaderSupplies: 2, autosaveGap: 5 };
 export const SCRAP_ITEMS = {
-  utensils: { name: 'Bent cookware', metal: 2 },
-  hardware: { name: 'Broken hardware', metal: 3 },
-  machinery: { name: 'Machine parts', metal: 4 },
+  cans: { name: 'Metal can', gives: { metal: 1 } }, utensils: { name: 'Bent cookware', gives: { metal: 2 } }, hardware: { name: 'Broken hardware', gives: { metal: 3 } }, machinery: { name: 'Machine parts', gives: { metal: 4 } },
+  phone: { name: 'Dead phone', gives: { parts: 1 } }, radio: { name: 'Broken radio', gives: { parts: 2, metal: 1 } }, laptop: { name: 'Cracked laptop', gives: { parts: 3, metal: 1 } }, clock: { name: 'Stopped clock', gives: { parts: 1, metal: 1 } }, lamp: { name: 'Desk lamp', gives: { parts: 1, metal: 1 } }, toaster: { name: 'Old toaster', gives: { metal: 2, parts: 1 } }, battery: { name: 'Car battery', gives: { metal: 2, parts: 2 } },
+  pipe: { name: 'Length of pipe', gives: { metal: 2 } }, tools: { name: 'Rusty tools', gives: { metal: 3 } }, planks: { name: 'Broken furniture', gives: { wood: 2 } }, rags: { name: 'Old rags', gives: { cloth: 1 } },
 };
+export const MATERIALS = { metal: 'Metal', wood: 'Wood', sticks: 'Sticks', cloth: 'Cloth', parts: 'Parts', stone: 'Stone' };
+export const givesText = (gives) => Object.entries(gives).map(([id, n]) => `${n} ${id}`).join(' + ');
+/** What clothes do for whoever wears them: how much of a blow gets through, and how likely a companion's bite takes. */
+export const ARMOR = { garment: [1, .95, .9], gear: [1, 1, .9] };
+export const armorOf = (look = {}) => (ARMOR.garment[look.garment ?? 2] ?? 1) * (ARMOR.gear[look.gear] ?? 1);
 export const CRAFT_RECIPES = {
   supplies: { name: 'Craft Supplies', cost: { metal: 2, sticks: 1 }, detail: 'Makes 2 supplies', output: 2 },
   timber: { name: 'Craft Supplies with Wood', cost: { metal: 2, wood: 1 }, detail: 'Makes 4 supplies', output: 4 },
   hatchet: { name: 'Craft Hatchet', cost: { metal: 3, sticks: 2 }, detail: 'Unlocks tree cutting for the whole community' },
-  ammo: { name: 'Craft Ammo', cost: { metal: 2 }, detail: 'Restocks your carried shotgun and rifle' },
+  shovel: { name: 'Craft Shovel', cost: { metal: 3, wood: 1 }, detail: 'Lets you dig graves for the fallen' },
+  ammo: { name: 'Craft Ammo', cost: { metal: 2 }, detail: 'Restocks your carried long guns and crossbow' },
+  bandage: { name: 'Craft Bandages', cost: { cloth: 2 }, detail: 'Makes 2 bandages', good: 'bandage', output: 2 },
+  kit: { name: 'Craft Repair Kit', cost: { metal: 4, parts: 2 }, detail: 'Makes 1 repair kit for a car', good: 'kit', output: 1 },
+  bag: { name: 'Craft Small Backpack', cost: { cloth: 6 }, detail: 'Room for 4 more stacks. One to a person' },
+  medicine: { name: 'Craft Medicine', cost: { cloth: 1, parts: 2 }, detail: 'Makes 1 medicine', good: 'medicine', output: 1 },
 };
-export const GATHER = { range: 1.45, benchRange: 2.35, chopRange: 1.65, wood: 3, sticks: 3, starterItems: 2 };
+/** Goods for bartering that also do something for you. found: what each kind of building holds. */
+export const GOODS = {
+  food: { name: 'Canned food', use: 'Eat', heals: 25, detail: 'Restores 25 health', found: { Home: 2, Mansion: 3, Diner: 4, Mall: 4, School: 2, Church: 1, Grocery: 6, Apartment: 2, Motel: 1, Yacht: 5, Prison: 4, Barn: 3 } },
+  snack: { name: 'Snacks', use: 'Eat', heals: 12, detail: 'Restores 12 health', found: {} },
+  water: { name: 'Bottled water', use: 'Drink', heals: 15, detail: 'Restores 15 health', found: { Grocery: 3, Yacht: 4 } },
+  bandage: { name: 'Bandages', use: 'Use', heals: 40, detail: 'Restores 40 health', found: { Pharmacy: 3, Hospital: 2 } },
+  medicine: { name: 'Medicine', use: 'Use', heals: 70, detail: 'Restores 70 health', found: { Hospital: 4, School: 1, Mall: 1, Arena: 1, Pharmacy: 3, Prison: 2 } },
+  pills: { name: 'Painkillers', use: 'Take', heals: 30, detail: 'Restores 30 health', found: { Pharmacy: 2, Office: 1 } },
+  firstaid: { name: 'First aid kit', use: 'Use', heals: 200, detail: 'Restores all health', found: { Hospital: 2, Police: 1, Prison: 1, Yacht: 1, Arena: 1 } },
+  kit: { name: 'Repair kit', detail: 'Repairs one car', found: { Garage: 2, Hardware: 1, Barn: 1, Factory: 1 } },
+  gas: { name: 'Gas can', detail: 'Fills the tank of one car', found: { Garage: 2, Barn: 1, Warehouse: 1, Factory: 1 } },
+  rounds: { name: 'Rifle rounds', use: 'Load', fits: RIFLES, per: 15, detail: 'For the rifle, carbine and hunting rifle', found: { 'Gun Store': 60, Police: 30, Prison: 30 } },
+  shells: { name: 'Shotgun shells', use: 'Load', fits: ['shotgun'], per: 6, detail: 'For the shotgun', found: { 'Gun Store': 18, Police: 12 } },
+  bolts: { name: 'Crossbow bolts', use: 'Load', fits: ['crossbow'], per: 4, detail: 'For the crossbow', found: { 'Gun Store': 8 } },
+  ammo: { name: 'Ammo box', use: 'Load', detail: 'A quarter of a full load for your long guns and crossbow', found: { Police: 3, 'Gun Store': 4, Garage: 1 } },
+};
+export const GATHER = { range: 1.45, benchRange: 2.8, chopRange: 1.65, boxRange: 1.5, wood: 5, regrow: 3, sticks: 3, starterItems: 2 };
 export const canCraft = (recipe, materials) => Object.entries(recipe.cost).every(([key, count]) => materials[key] >= count);
-export const newMaterials = () => ({ metal: 0, sticks: 0, wood: 0, hatchet: false, items: { utensils: 0, hardware: 0, machinery: 0 } });
+export const newMaterials = () => ({ metal: 0, sticks: 0, wood: 0, cloth: 0, parts: 0, stone: 0, hatchet: false, shovel: false, map: false, goods: { food: 2, snack: 0, water: 1, bandage: 0, medicine: 0, pills: 0, firstaid: 0, kit: 0, gas: 0, rounds: 0, shells: 0, bolts: 0, ammo: 0 }, items: Object.fromEntries(Object.keys(SCRAP_ITEMS).map((id) => [id, 0])), wardrobe: [], bags: [] });
 export const CLAIM_LIMITS = [1, 3, 6];
 export function claimRequirements(site, { level, living, strength, count }) {
   const needs = [];
@@ -69,6 +126,13 @@ export function worldClock(elapsed) {
   return { day, clock, light, phase: hour < 5 || hour >= 20 ? 'Night' : hour < 8 ? 'Dawn' : hour < 17 ? 'Daylight' : 'Dusk' };
 }
 export const factionStanding = (trust) => trust <= DIPLOMACY.hostileTrust ? 'Hostile' : trust >= DIPLOMACY.alliedTrust ? 'Allied' : trust >= 20 ? 'Friendly' : 'Neutral';
+/** What a faction is to you, in the words on the map and the faction page. */
+export const RELATIONS = { Allied: '#3f8f5a', Neutral: '#d39a2c', Enemies: '#c23b2a', Unidentified: '#6d6a66', Yours: '#3b78a8' };
+export const relationOf = ({ met, trust }) => { if (!met) return 'Unidentified'; const standing = factionStanding(trust); return standing === 'Hostile' ? 'Enemies' : standing === 'Allied' ? 'Allied' : 'Neutral'; };
+/** How a faction feels about you before you have met: [trust, odds]. It differs from save to save. */
+export const IMPRESSIONS = { lanterns: [[55, .5], [30, .5]], exchange: [[50, .2], [0, .6], [-30, .2]], collectors: [[-50, .75], [-10, .25]] };
+export function firstImpression(id, seed) { let r = roll(seed, 'impression-' + id); return (IMPRESSIONS[id].find(([, odds]) => (r -= odds) < 0) ?? IMPRESSIONS[id][0])[0]; }
+export const MEET = 17; // metres at which you can make out who somebody is
 export function infectionTime(seconds) {
   const hours = Math.max(0, Math.ceil(seconds * 24 / DAY_SECONDS));
   return hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : `${hours}h`;
@@ -131,6 +195,8 @@ export function clear(ax, az, bx, bz, solids, r = .42) {
 
 /** Which way to walk from every square metre of the town to reach one spot. */
 export class Field {
+  /** Another one for the same ground, for walking somewhere else, without going over every wall again. */
+  fork() { const other = Object.create(Field.prototype); return Object.assign(other, this, { dist: new Int32Array(this.dist.length), queue: new Int32Array(this.queue.length), at: -1 }); }
   constructor(solids, n = (solids.half ?? HALF) * 2) {
     this.n = n; this.half = n / 2; this.dist = new Int32Array(n * n); this.queue = new Int32Array(n * n); this.free = new Uint8Array(n * n).fill(1); this.at = -1;
     for (let i = 0; i < n; i++) this.free[i] = this.free[n * (n - 1) + i] = this.free[i * n] = this.free[i * n + n - 1] = 0;

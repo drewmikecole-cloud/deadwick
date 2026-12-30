@@ -5,7 +5,7 @@ Static browser game in `public/`, without a build step. Published by GitHub Page
 ## Rules
 - Use relative paths only. The site lives in a subfolder (`/deadwick/`).
 - No outside requests, accounts or services. three.js is in `public/vendor/`.
-- Zombies, town, guns and sounds are made in code and are original. Do not add characters, names or logos from other games, shows or films.
+- Town, guns, gear and sounds are made in code and are original. Bodies, faces, hair and base clothes come from MakeHuman's CC0 assets, baked into `public/models/` by `scripts/bake_humans.py`. Do not add characters, names or logos from other games, shows or films.
 - Keep numbers and rules in `rules.js` and the map in `plan.js`, free of drawing, so that they can be tested.
 - Best scores must keep loading. Storage keys: `deadwick.best`, `deadwick.muted`.
 - Zombies are drawn with one InstancedMesh per body part. Keep it so; a mesh per zombie is too slow on a phone.
