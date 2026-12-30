@@ -91,3 +91,17 @@ body:not(.menu,.paused,.over,.manage) #community{display:block}
 #community-status{color:var(--teal);font-size:13px;min-height:1.4em;margin-top:3px}
 @media (max-height:460px){.community-shell{padding:12px}.community-header{padding-bottom:8px}.community-grid,.community-column{gap:8px}.community-grid{margin-top:8px}.community-section{padding:8px}.survivor,.location{padding-block:4px}}
 @media (max-width:580px){.community-grid{grid-template-columns:1fr}#wave,#points b{font-size:24px}#objective{top:8px;padding:5px 7px;gap:6px}#objective strong{font-size:12px}}
+
+#clock{color:var(--ink);background:#0c1515da;border:1px solid #6c9e9380;border-radius:4px;padding:3px 8px;margin-bottom:7px;font-size:13px;font-weight:700;white-space:nowrap}
+#community .infection,.survivor .infection{color:#ffb29e;font-weight:700}
+.touching #wave{font-size:23px}
+.touching #left{font-size:13px;margin-top:1px}
+.touching #life{top:calc(max(14px,env(safe-area-inset-top)) + 82px)}
+.touching #community{top:calc(max(14px,env(safe-area-inset-top)) + 110px)}
+.community-tabs{display:flex;gap:8px;margin-block:10px}
+#leadership button{margin-top:7px}
+.role-label{font-size:12px;color:var(--teal);font-weight:600}
+.faction-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 0}
+.faction-row:first-child{margin-top:8px}
+.faction-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+@media (max-width:580px){#clock{font-size:11px;padding:3px 5px}.faction-row{align-items:flex-start;flex-direction:column}}

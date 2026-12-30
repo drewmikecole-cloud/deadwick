@@ -1,24 +1,38 @@
 import * as T from '../vendor/three.module.js';
 import { BASES, CACHES } from './plan.js';
-import { COMMUNITY, SHELTERS } from './rules.js';
+import { COMMUNITY, SHELTERS, DIPLOMACY, factionStanding, infectionTime } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
 export const distanceTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home }) {
+export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader }) {
   const living = roster.filter((member) => member.health > 0).length;
   const shelter = SHELTERS[level], upgrade = SHELTERS[level + 1];
   const panel = $('community-panel');
   const focus = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
   $('community-summary').textContent = `${living} ${living === 1 ? 'survivor' : 'survivors'} · ${supplies} ${supplies === 1 ? 'supply' : 'supplies'}${base ? ` · ${living}/${shelter.beds} beds filled` : ''}`;
   $('roster').innerHTML = roster.map((member, index) => {
-    const hp = Math.ceil(index === active ? position.health : member.health);
+    const survivor = index === active ? position : member;
+    const hp = Math.ceil(survivor.health);
     const status = index === active ? 'Active' : hp <= 0 ? 'Lost' : 'Switch';
     return `<article class="survivor ${index === active ? 'active' : ''}">
-      <div><h4>${member.name}</h4><p>${member.trait.name} · ${member.trait.detail}</p>
-      <small>${hp > 0 ? `${hp} / ${member.most} health` : 'Died in the field'}</small></div>
+      <div><h4>${member.name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${member.trait.detail}</p>
+      <small>${hp > 0 ? `${hp} / ${survivor.most} health` : 'Lost'}</small>
+      ${hp > 0 && survivor.infectedUntil !== null ? `<small class="infection">Infected · ${infectionTime(survivor.infectedUntil - elapsed)} left</small>` : ''}</div>
       <button data-survivor="${index}" aria-label="${status} ${member.name}" ${status !== 'Switch' ? 'disabled' : ''}>${status}</button>
     </article>`;
+  }).join('');
+  $('leadership').innerHTML = `<p>${leader === null ? 'No leader appointed.' : `Camp leader: ${roster[leader].name}`}</p>
+    <p>The leader keeps the camp organized and earns one extra supply per cleared wave.</p>
+    <button data-leader="appoint" ${active === leader ? 'disabled' : ''}>Appoint active survivor</button>`;
+  $('factions').innerHTML = groups.map(({ site, trust, lastAid, people }) => {
+    const alive = people.some((person) => person.health > 0);
+    return `<article class="faction-row"><div><h4>${site.name}</h4><p>${site.detail}</p>
+      <small style="color:${site.color}">${alive ? `${factionStanding(trust)} · Trust ${trust}` : 'Outpost lost'}</small></div>
+      <div class="faction-actions">
+        <button data-aid="${site.id}" aria-label="Send aid to ${site.name}" ${!alive || lastAid === day || supplies < DIPLOMACY.aidCost || trust >= 100 ? 'disabled' : ''}>${lastAid === day ? 'Aid sent today' : `Send aid · ${DIPLOMACY.aidCost}`}</button>
+        <button data-track="${site.id}" aria-label="Track ${site.name}" aria-pressed="${tracked === site}">${tracked === site ? 'Tracking' : 'Track outpost'}</button>
+      </div></article>`;
   }).join('');
   $('base').innerHTML = base ? `
     <h4>${base.name} <span>Level ${level + 1}</span></h4>
@@ -38,7 +52,7 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
     return `<div class="location"><div><strong>${place.name}</strong><small>${label} · ${d} m</small></div>
       <button data-track="${place.id}" aria-label="Track ${place.name}" aria-pressed="${tracked === place}">${tracked === place ? 'Tracking' : 'Track'}</button></div>`;
   }).join('');
-  const buttons = [...panel.querySelectorAll('button:not(:disabled)')];
+  const buttons = [...panel.querySelectorAll('button:not(:disabled)')].filter((button) => !button.closest('[hidden]'));
   const replacement = buttons.find((button) => Object.keys(focus).some((key) => button.dataset[key] === focus[key]));
   if (replacement) replacement.focus({ preventScroll: true });
   else if (Object.keys(focus).length) $('resume').focus({ preventScroll: true });

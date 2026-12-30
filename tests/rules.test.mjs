@@ -1,12 +1,20 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES } from '../public/js/plan.js';
+import { wave, push, rayBox, rayBall, rayPost, clear, Field, HALF, COMMUNITY, newSurvivor, worldClock, DAY_SECONDS, INFECTION_SECONDS } from '../public/js/rules.js'; import { solids, SHOPS, SPAWNS, BASES, CACHES, FACTIONS } from '../public/js/plan.js';
 const town = solids(), field = new Field(town);
-test('every shelter and supply cache has clear, reachable ground', () => {
+test('shelters, caches and faction outposts have clear, reachable ground', () => {
   field.aim(3, 9);
-  for (const { x, z, id } of [...BASES, ...CACHES]) {
+  for (const { x, z, id } of [...BASES, ...CACHES, ...FACTIONS]) {
     assert.deepEqual(push({ x, z }, .38, town), { x, z }, id);
     assert.ok(field.dist[field.cell(x, z)] > 0, id);
   }
+});
+test('the clock rolls over at midnight and infection lasts two full days', () => {
+  assert.deepEqual(worldClock(0), { day: 1, clock: '08:00', light: 2 * Math.sin(Math.PI / 6), phase: 'Daylight' });
+  assert.equal(worldClock(DAY_SECONDS * 2 / 3).clock, '00:00');
+  assert.equal(worldClock(DAY_SECONDS * 2 / 3).light, 0);
+  assert.equal(worldClock(DAY_SECONDS).day, 2);
+  assert.equal(worldClock(INFECTION_SECONDS).day, 3);
+  assert.equal(worldClock(INFECTION_SECONDS).clock, '08:00');
 });
 test('the founding squad has distinct names and independent equipment', () => {
   const squad = [];

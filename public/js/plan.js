@@ -31,6 +31,11 @@ export const BASES = [
   { id: 'camp', name: 'Crossroads Camp', x: 3, z: -5 },
   { id: 'garage', name: 'Motor Pool', x: -14, z: 12 },
 ];
+export const FACTIONS = [
+  { id: 'lanterns', name: 'The Lanterns', x: -8, z: 5, color: '#9bd79c', trust: 30, detail: 'Rescuers who share food and shelter.' },
+  { id: 'exchange', name: 'The Milepost Exchange', x: 11, z: -5, color: '#eac480', trust: 0, detail: 'Traders who deal with anyone who pays.' },
+  { id: 'collectors', name: 'The Ash Collectors', x: 24, z: -7, color: '#e47e6e', trust: -50, detail: 'Raiders who take supplies by force.' },
+];
 export const CACHES = [
   { id: 'crossing', name: 'Crossroads Cache', x: 3, z: 2, supplies: 5 },
   { id: 'north', name: 'North Road Cache', x: 3, z: -12, supplies: 4 },

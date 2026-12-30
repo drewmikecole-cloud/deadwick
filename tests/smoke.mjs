@@ -44,6 +44,40 @@ try {
   assert.equal(await community.locator('.survivor.active button').getAttribute('data-survivor'), '3');
   await community.close();
 
+  const world = await open({ viewport: { width: 1024, height: 576 } });
+  await world.getByRole('button', { name: 'Play', exact: true }).click();
+  await world.evaluate(() => { DW.hold(); DW.input.pressed.add('community'); DW.step(1 / 60); });
+  await world.getByRole('button', { name: 'Appoint active survivor' }).click();
+  assert.equal(await world.evaluate(() => DW.world().leader), 0);
+  await world.getByRole('button', { name: 'Factions', exact: true }).click();
+  assert.match(await world.locator('#factions').textContent(), /Friendly.*Neutral.*Hostile/s);
+  await world.getByRole('button', { name: 'Send aid to The Lanterns' }).click();
+  assert.match(await world.locator('#community-status').textContent(), /Allied/);
+  await world.getByRole('button', { name: 'Track The Lanterns' }).click();
+  await world.locator('#resume').click();
+  const incident = await world.evaluate(() => {
+    const run = (frames) => { for (let i = 0; i < frames; i++) DW.step(1 / 60); };
+    Object.assign(DW.me, { x: 24, z: -3.8, vx: 0, vz: 0 });
+    run(100);
+    const shot = DW.me.health < DW.me.most && DW.me.infectedUntil === null;
+    Object.assign(DW.me, { x: 3, z: 9, vx: 0, vz: 0 });
+    DW.spawnAt('walker', 3, 7.3, 100);
+    run(95);
+    return { shot, remaining: DW.me.infectedUntil - DW.world().elapsed };
+  });
+  assert.ok(incident.shot, 'hostile humans shoot without infecting the player');
+  assert.ok(incident.remaining > 178 && incident.remaining <= 180, JSON.stringify(incident));
+  await world.evaluate(() => { DW.horde.clear(); DW.input.pressed.add('community'); DW.step(1 / 60); });
+  await world.getByRole('button', { name: 'Camp', exact: true }).click();
+  assert.match(await world.locator('.survivor.active').textContent(), /Infected/);
+  await world.locator('[data-survivor="1"]').click();
+  await world.locator('#resume').click();
+  await world.evaluate(() => { DW.advanceWorld(180); DW.step(1 / 60); });
+  assert.equal(await world.evaluate(() => DW.world().leader), null);
+  assert.equal(await world.evaluate(() => DW.me.infectedUntil), null);
+  assert.match(await world.locator('#community').textContent(), /2 alive · 4 supplies/);
+  await world.close();
+
   const p = await open({ viewport: { width: 800, height: 450 } });
   const r = await p.evaluate(() => {
     const out = {}, run = (n, f) => { for (let i = 0; i < n; i++) { f?.(i); DW.step(1 / 60); } }, me = DW.me, put = (x, z, yaw) => Object.assign(me, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }); DW.go(); out.started = DW.state(); DW.draw();

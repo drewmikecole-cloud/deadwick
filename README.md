@@ -12,6 +12,9 @@ Use a keyboard and mouse, a controller, or your thumbs on a phone. The menu show
 - Follow the HUD marker to Crossroads Camp or the Motor Pool. Approach a shelter and interact to claim it after clearing nearby zombies.
 - Scavenge supply caches and clear waves to earn supplies. At your base, spend them on an Infirmary, then a Watchtower. Each upgrade adds a bed for a new recruit.
 - Open Community with **C**, **View / Select** on a controller, or the on-screen button. Track locations and switch to any living survivor. The squad travels together, and each survivor keeps their own health, trait, weapons, and ammo. You lose the run when the last survivor dies.
+- Appoint the active survivor as camp leader for an extra supply on every cleared wave. If the leader dies, appoint a successor from the roster.
+- The Factions tab tracks three outposts. Send aid over the radio once per faction per day to earn trust. Living allies deliver supplies daily. Hostile patrols pursue and fire when they see you, and shooting faction members turns their group against you.
+- Each in-game day lasts 90 seconds of active play. Zombie bites are fatal after two in-game days, including for survivors you switch away from. The Community menu pauses the clock.
 - Runners join from wave 3 and brutes from wave 5.
 - Some of the dead drop something useful.
 - Community progress lasts for the current run. Your best score and sound preference are kept in your browser.

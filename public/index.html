@@ -12,7 +12,7 @@
 <div id="hurt"></div><div id="shade"></div>
 <div id="hud" aria-hidden="true">
   <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="from"></div>
-  <div id="top"><div id="wave"></div><div id="left"></div></div>
+  <div id="top"><div id="clock"></div><div id="wave"></div><div id="left"></div></div>
   <div id="points"><b>0</b><span></span></div>
   <div id="objective"><span id="bearing"></span><div><strong id="destination"></strong><small id="distance"></small></div></div>
   <div id="life"><div><i></i></div><span>100</span></div>
@@ -26,13 +26,16 @@
       <div><h2 id="community-title">Community</h2><p id="community-summary"></p><p id="community-status" role="status"></p></div>
       <button id="resume" type="button">Resume</button>
     </header>
-    <div class="community-grid">
+    <div class="community-tabs"><button id="camp-tab" type="button" aria-controls="camp-view" aria-pressed="true">Camp</button><button id="faction-tab" type="button" aria-controls="faction-view" aria-pressed="false">Factions</button></div>
+    <div id="camp-view" class="community-grid">
       <section class="community-section"><h3>Survivors</h3><div id="roster"></div></section>
       <div class="community-column">
+        <section class="community-section"><h3>Leadership</h3><div id="leadership"></div></section>
         <section class="community-section"><h3>Base</h3><div id="base"></div></section>
         <section class="community-section"><h3>Field locations</h3><div id="locations"></div></section>
       </div>
     </div>
+    <section id="faction-view" class="community-section" hidden><h3>Faction radio</h3><p>Send one aid package per faction each day. Allies deliver supplies at the start of each day.</p><div id="factions"></div></section>
   </div>
 </section>
 <div id="touch">

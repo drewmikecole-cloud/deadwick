@@ -32,6 +32,24 @@ export const COMMUNITY = {
   infirmaryRecovery: 22, defendedDamage: .65, regroupTime: 1.5,
 };
 
+export const DAY_SECONDS = 90, INFECTION_SECONDS = DAY_SECONDS * 2;
+export const DIPLOMACY = { aidCost: 2, aidTrust: 25, hostileTrust: -25, alliedTrust: 50, attackPenalty: 35, dailySupplies: 2 };
+export const HUMANS = { health: 90, damage: 9, range: 19, notice: 21, speed: 2.55, shotDelay: 2.5, radius: .28 };
+export function worldClock(elapsed) {
+  const hours = 8 + elapsed * 24 / DAY_SECONDS;
+  const day = 1 + Math.floor(hours / 24);
+  const hour = hours % 24;
+  const minutes = Math.floor(hour * 60);
+  const clock = [Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, '0')).join(':');
+  const light = Math.max(0, Math.min(1, Math.sin((hour - 6) * Math.PI / 12) * 2));
+  return { day, clock, light, phase: hour < 5 || hour >= 20 ? 'Night' : hour < 8 ? 'Dawn' : hour < 17 ? 'Daylight' : 'Dusk' };
+}
+export const factionStanding = (trust) => trust <= DIPLOMACY.hostileTrust ? 'Hostile' : trust >= DIPLOMACY.alliedTrust ? 'Allied' : trust >= 20 ? 'Friendly' : 'Neutral';
+export function infectionTime(seconds) {
+  const hours = Math.max(0, Math.ceil(seconds * 24 / DAY_SECONDS));
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : `${hours}h`;
+}
+
 export function newSurvivor(roster, random = Math.random) {
   const available = NAMES.filter((name) => !roster.some((member) => member.name === name));
   const name = available[Math.floor(random() * available.length)] ?? `Survivor ${roster.length + 1}`;
@@ -39,7 +57,7 @@ export function newSurvivor(roster, random = Math.random) {
   const traitPool = unused.length ? unused : TRAITS;
   const trait = traitPool[Math.floor(random() * traitPool.length)];
   const most = trait.maxHealth ?? 100;
-  return { name, trait, health: most, most, calm: 9, gun: 'pistol', own: { pistol: { clip: GUNS.pistol.clip, spare: GUNS.pistol.spare } } };
+  return { name, trait, health: most, most, calm: 9, infectedUntil: null, gun: 'pistol', own: { pistol: { clip: GUNS.pistol.clip, spare: GUNS.pistol.spare } } };
 }
 /** Who comes in wave n, in the order they appear, and how tough they are. */
 export function wave(n) {

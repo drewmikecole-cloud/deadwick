@@ -1,6 +1,6 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
-import { GUNS, wave, push, rayBox, rayBall, rayPost, Field, COMMUNITY, SHELTERS, newSurvivor } from './rules.js';
+import { GUNS, wave, push, rayBox, rayBall, rayPost, Field, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, HUMANS } from './rules.js';
 import { solids as townSolids, SHOPS, SPAWNS, BASES, CACHES } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
@@ -8,6 +8,7 @@ import { Arms } from './arms.js';
 import { Input } from './input.js';
 import { wake, play, mute, isMuted, rest } from './sound.js';
 import { distanceTo, drawCommunity, siteMarkers } from './community.js';
+import { buildFactions } from './factions.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, touch = matchMedia('(pointer: coarse)').matches, EYE = 1.66, MAX = touch ? 16 : 24;
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: !touch, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.25; R.shadowMap.enabled = !touch; R.shadowMap.type = T.PCFShadowMap; R.autoClear = false; let ratio = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75);
@@ -15,6 +16,7 @@ const scene = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, .08, 220); cam
 const torch = new T.SpotLight('#fff0cf', 22, 42, .56, .75, .85); scene.add(torch, torch.target); const burst = new T.PointLight('#ffb35a', 0, 15, 1.6); scene.add(burst);
 const save = { get best() { try { return JSON.parse(localStorage.getItem('deadwick.best')) || null; } catch { return null; } }, set best(v) { try { localStorage.setItem('deadwick.best', JSON.stringify(v)); } catch { /* no storage */ } } };
 const updateMarkers = siteMarkers(scene);
+const factions = buildFactions(scene, solids);
 
 // ---- what flies about: blood, sparks, stains on the ground, tracks of bullets and things to pick up
 const BITS = 420, bits = Array.from({ length: BITS }, () => ({ t: 0, p: new T.Vector3(0, -9, 0), v: new T.Vector3() })), bitGeo = new T.BufferGeometry(), bitPos = new Float32Array(BITS * 3).fill(-9), bitCol = new Float32Array(BITS * 3); bitGeo.setAttribute('position', new T.BufferAttribute(bitPos, 3)); bitGeo.setAttribute('color', new T.BufferAttribute(bitCol, 3)); const cloud = new T.Points(bitGeo, new T.PointsMaterial({ size: .075, vertexColors: true })); cloud.frustumCulled = false; scene.add(cloud); let bit = 0; const tint = new T.Color();
@@ -29,6 +31,7 @@ function drop(x, z) { const kind = Math.random() < .5 ? 'ammo' : 'health', g = n
 const me = { x: 3, z: 9, y: 0, vy: 0, yaw: 0, pitch: 0, health: 100, most: 100, calm: 9, gun: 'pistol', own: {}, points: 0, cool: 0, reload: 0, walk: 0, speed: 0, shake: 0, kills: 0, heads: 0, bloom: 0 };
 let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, pause = 0, time = 0, aimed = 0, last = 0, beat = 0, stepAt = 0, shown = {}, gained = 0, gainT = 0;
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
+let elapsed = 0, clock = worldClock(0), leader = null;
 const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).innerHTML = text; } }, say = (big, small = '') => { const e = $('say'); e.innerHTML = big + (small ? `<small>${small}</small>` : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
 const enter = (s) => { state = s; body.className = (s === 'play' ? '' : s) + (input.mode === 'touch' ? ' touching' : ''); input.on = s === 'play'; $('community-panel').hidden = s !== 'manage'; $('community').setAttribute('aria-expanded', s === 'manage'); if (s !== 'play') { input.release(); document.exitPointerLock?.(); } }, own = () => me.own[me.gun];
 
@@ -36,12 +39,12 @@ const atBase = () => !!base && distanceTo(me, base) <= COMMUNITY.homeRange;
 const livingCount = () => roster.filter((member, index) => (index === active ? me.health : member.health) > 0).length;
 const availableCaches = () => CACHES.filter((cache) => !looted.has(cache.id));
 const nearest = (places) => places.reduce((best, place) => !best || distanceTo(me, place) < distanceTo(me, best) ? place : best, null);
-const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase() });
+const refreshCommunity = () => drawCommunity({ roster, active, supplies, base, level, looted, tracked, position: me, home: atBase(), groups: factions.groups, day: clock.day, elapsed, leader });
 
 function selectSurvivor(index) {
   const member = roster[index];
   if (!member || member.health <= 0 || index === active) return;
-  Object.assign(roster[active], { health: me.health, most: me.most, calm: me.calm, gun: me.gun });
+  Object.assign(roster[active], { health: me.health, most: me.most, calm: me.calm, gun: me.gun, infectedUntil: me.infectedUntil });
   active = index;
   Object.assign(me, member, { cool: 0, reload: 0, shake: 0, bloom: 0, held: false });
   arms.show(me.gun);
@@ -62,8 +65,16 @@ function toggleCommunity() {
 }
 
 $('community').onclick = $('resume').onclick = toggleCommunity;
+function communityTab(factionView) {
+  $('camp-view').hidden = factionView;
+  $('faction-view').hidden = !factionView;
+  $('camp-tab').setAttribute('aria-pressed', !factionView);
+  $('faction-tab').setAttribute('aria-pressed', factionView);
+}
+$('camp-tab').onclick = () => communityTab(false);
+$('faction-tab').onclick = () => communityTab(true);
 function focusCommunity(direction) {
-  const buttons = [...$('community-panel').querySelectorAll('button:not(:disabled)')];
+  const buttons = [...$('community-panel').querySelectorAll('button:not(:disabled)')].filter((button) => !button.closest('[hidden]'));
   const focused = buttons.indexOf(document.activeElement);
   buttons[(focused + direction + buttons.length) % buttons.length].focus();
 }
@@ -76,12 +87,23 @@ $('community-panel').addEventListener('keydown', (event) => {
 $('community-panel').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (state !== 'manage' || !button || button.disabled) return;
-  const { survivor, manage, track } = button.dataset;
+  const { survivor, manage, track, aid, leader: appointment } = button.dataset;
   if (survivor !== undefined) {
     selectSurvivor(Number(survivor));
     $('community-status').textContent = `Now controlling ${me.name}.`;
   } else if (track) {
-    tracked = [...(base ? [base] : BASES), ...availableCaches()].find((place) => place.id === track);
+    tracked = [...(base ? [base] : BASES), ...availableCaches(), ...factions.groups.map((group) => group.site)].find((place) => place.id === track);
+  } else if (appointment) {
+    leader = active;
+    $('community-status').textContent = `${me.name} appointed camp leader.`;
+  } else if (aid) {
+    const group = factions.groups.find(({ site }) => site.id === aid);
+    if (group && group.lastAid !== clock.day && supplies >= DIPLOMACY.aidCost && group.people.some((person) => person.health > 0)) {
+      supplies -= DIPLOMACY.aidCost;
+      group.trust = Math.min(100, group.trust + DIPLOMACY.aidTrust);
+      group.lastAid = clock.day;
+      $('community-status').textContent = `${group.site.name} received your aid. ${factionStanding(group.trust)}.`;
+    }
   } else if (manage && atBase()) {
     const upgrade = SHELTERS[level + 1];
     if (manage === 'upgrade' && upgrade && supplies >= upgrade.cost) {
@@ -97,7 +119,7 @@ $('community-panel').addEventListener('click', (event) => {
       play('buy');
     }
   }
-  if (survivor !== undefined || manage || track) refreshCommunity();
+  if (survivor !== undefined || manage || track || aid || appointment) refreshCommunity();
 });
 
 function menuText() {
@@ -117,6 +139,11 @@ function begin() {
   supplies = COMMUNITY.startingSupplies;
   base = null;
   level = regroup = 0;
+  elapsed = 0;
+  clock = worldClock(0);
+  leader = null;
+  factions.reset();
+  communityTab(false);
   looted = new Set();
   Object.assign(me, roster[active], { x: 3, z: 9, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, points: 0, cool: 0, reload: 0, kills: 0, heads: 0, shake: 0, bloom: 0, walk: 0, speed: 0, held: false });
   aimed = gained = gainT = beat = stepAt = 0;
@@ -138,17 +165,25 @@ const earn = (p) => { me.points += p; gained += p; gainT = 1.2; }, panTo = (x, z
 function nextWave() { n++; const w = wave(n); queue = w.list; health = w.health; pace = w.pace; gap = w.gap; next = .4; say(`Wave ${n}`, n === 3 ? 'Some of them can run' : n === 5 ? 'Something big is with them' : `${queue.length} of them`); play('wave'); }
 function spawn(kind) { const far = SPAWNS.map((s) => [s, Math.hypot(s[0] - me.x, s[1] - me.z)]).filter(([, d]) => d > 11).sort((a, b) => a[1] - b[1]).slice(0, 7), [s] = far[Math.floor(Math.random() * far.length)]; return horde.add(kind, s[0] + (Math.random() - .5) * 2.4, s[1] + (Math.random() - .5) * 2.4, health, pace); }
 
-function hurt(z) {
-  if (state !== 'play' || regroup > 0 || distanceTo(me, z) > 2.6) return;
-  me.health = Math.max(0, me.health - z.damage * (level === 2 && atBase() ? COMMUNITY.defendedDamage : 1));
+function hurt(z, damage = z.damage, bite = true) {
+  if (state !== 'play' || regroup > 0 || bite && distanceTo(me, z) > 2.6) return;
+  if (bite && me.infectedUntil === null) {
+    me.infectedUntil = elapsed + INFECTION_SECONDS;
+    say('Infected', `${me.name} has two days left`);
+  }
+  me.health = Math.max(0, me.health - damage * (level === 2 && atBase() ? COMMUNITY.defendedDamage : 1));
   me.calm = 0; me.shake = 1; play('hurt'); $('from').style.transform = `rotate(${(me.yaw - Math.atan2(-(z.x - me.x), -(z.z - me.z))) * 180 / Math.PI}deg)`; $('from').style.opacity = 1; navigator.vibrate?.(60);
-  if (me.health > 0) return;
+  if (me.health <= 0) loseActive('was lost');
+}
+function loseActive(cause) {
+  me.health = 0;
+  if (leader === active) leader = null;
   const next = roster.findIndex((member, index) => index !== active && member.health > 0);
   if (next >= 0) {
     const lost = me.name;
     selectSurvivor(next);
     regroup = COMMUNITY.regroupTime;
-    say(`${lost} was lost`, `Now controlling ${me.name}`);
+    say(`${lost} ${cause}`, `Now controlling ${me.name}`);
     return;
   }
   roster[active].health = 0;
@@ -156,10 +191,35 @@ function hurt(z) {
   if (!b || n > b.wave || n === b.wave && me.kills > b.kills) save.best = { wave: n, kills: me.kills };
   play('over'); enter('over'); menuText();
 }
-/** One bullet: the first wall or zombie on its way. */
+function advanceWorld(dt) {
+  const previousDay = clock.day;
+  elapsed += dt;
+  clock = worldClock(elapsed);
+  if (clock.day !== previousDay) {
+    const deliveries = factions.groups.filter((group) => factionStanding(group.trust) === 'Allied' && group.people.some((person) => person.health > 0)).length;
+    const delivered = deliveries * DIPLOMACY.dailySupplies * (clock.day - previousDay);
+    supplies += delivered;
+    if (delivered) say('', `Allied deliveries · +${delivered} supplies`);
+  }
+  for (const [index, member] of roster.entries()) {
+    if (index === active || member.health <= 0 || member.infectedUntil === null || elapsed < member.infectedUntil) continue;
+    member.health = 0;
+    if (leader === index) leader = null;
+    say(`${member.name} died`, 'The infection ran its course');
+  }
+  if (me.infectedUntil !== null && elapsed >= me.infectedUntil) loseActive('died from infection');
+}
+/** One bullet: the first wall or target on its way. */
 function bullet(o, d, g) {
   let wall = d.y < 0 ? -o.y / d.y : Infinity; const ground = wall; for (const s of solids) wall = Math.min(wall, rayBox(o, d, s)); let best = Math.min(wall, g.range), who = null, head = false;
   for (const z of horde.list) { if (z.health <= 0 || z.rise < .35) continue; const a = rayBall(o, d, z.head.x, z.head.y, z.head.z, .155 * z.size), b = rayPost(o, d, z.x, z.z, .27 * z.size * z.wide, .05, 1.42 * z.size * Math.min(1, z.rise)); if (a < best) { best = a; who = z; head = true; } if (b < best - (head && who === z ? .25 : 0)) { best = b; who = z; head = false; } }
+  for (const person of factions.people) {
+    if (person.health <= 0) continue;
+    const skull = rayBall(o, d, person.x, 1.52, person.z, .13);
+    const torso = rayPost(o, d, person.x, person.z, HUMANS.radius, .05, 1.38);
+    const hit = Math.min(skull, torso);
+    if (hit < best) { best = hit; who = person; head = skull <= torso; }
+  }
   return { t: best, who, head, wall: !who && wall <= g.range, ground: ground === wall };
 }
 function shoot(want) {
@@ -170,7 +230,23 @@ function shoot(want) {
   const hits = new Map(), wide = g.spread * (me.trait.spread ?? 1) * (want.aim ? me.gun === 'shotgun' ? .75 : .15 : 1 + me.bloom * .9 + me.speed * .12);
   for (let i = 0; i < g.pellets; i++) { const q = Math.random() * 6.283, r = Math.sqrt(Math.random()) * wide; D.copy(f).addScaledVector(right, Math.cos(q) * r).addScaledVector(up, Math.sin(q) * r).normalize(); const h = bullet(o, D, g); V.copy(o).addScaledVector(D, h.t); if (h.who) { const w = hits.get(h.who) || { damage: 0, head: false, at: V.clone() }; w.damage += g.damage * (h.head ? 2.6 : 1) * (me.gun === 'shotgun' ? Math.max(.35, 1 - h.t / 32) : 1); w.head ||= h.head; hits.set(h.who, w); splash(V, g.pellets > 1 ? 4 : 9, h.head ? '#a3150f' : '#7a1510', 2.6, D); } else if (h.wall) splash(V, 4, h.ground ? '#4a4a40' : '#c9b07a', 1.6);
     if (i < 3) { const l = trails[trail]; trail = (trail + 1) % trails.length; W.copy(o).addScaledVector(right, want.aim ? 0 : .13).addScaledVector(up, -.12).addScaledVector(f, .7); l.m.position.copy(W).add(V).multiplyScalar(.5); l.m.scale.z = W.distanceTo(V); l.m.lookAt(V); l.t = .05; l.m.visible = true; } }
-  for (const [z, h] of hits) { z.health -= h.damage; z.hit = Math.min(1, z.hit + h.damage / 60 / z.size); const m = $('mark'); m.className = h.head ? 'head' : ''; m.style.opacity = 1; play(h.head ? 'head' : 'hit', panTo(z.x, z.z)); if (z.health > 0) { earn(10); continue; } z.dead = 0.001; z.away = h.at.y > .9 ? 1 : -1; me.kills++; if (h.head) me.heads++; earn((h.head ? 40 : 0) + ({ walker: 60, runner: 80, brute: 250 })[z.kind]); spill(z.x, z.z, .55 * z.size); splash(h.at, 16, '#7a1510', 3.4, D); if (Math.random() < (z.kind === 'brute' ? 1 : .07)) drop(z.x, z.z); }
+  for (const [z, h] of hits) {
+    z.health -= h.damage;
+    const marker = $('mark'); marker.className = h.head ? 'head' : ''; marker.style.opacity = 1;
+    play(h.head ? 'head' : 'hit', panTo(z.x, z.z));
+    if (z.group) {
+      const previous = factionStanding(z.group.trust);
+      z.group.trust = Math.max(-100, Math.min(DIPLOMACY.hostileTrust, z.group.trust - DIPLOMACY.attackPenalty));
+      if (previous !== 'Hostile') say('', `${z.group.site.name} turned hostile`);
+      continue;
+    }
+    z.hit = Math.min(1, z.hit + h.damage / 60 / z.size);
+    if (z.health > 0) { earn(10); continue; }
+    z.dead = .001; z.away = h.at.y > .9 ? 1 : -1; me.kills++; if (h.head) me.heads++;
+    earn((h.head ? 40 : 0) + ({ walker: 60, runner: 80, brute: 250 })[z.kind]);
+    spill(z.x, z.z, .55 * z.size); splash(h.at, 16, '#7a1510', 3.4, D);
+    if (Math.random() < (z.kind === 'brute' ? 1 : .07)) drop(z.x, z.z);
+  }
   me.pitch += g.kick * (want.aim ? .6 : 1); me.yaw += (Math.random() - .5) * g.kick * .5;
 }
 function reload() { const g = GUNS[me.gun], a = own(); if (me.reload > 0 || a.clip === g.clip || !a.spare) return; me.reload = g.reload * (me.trait.reload ?? 1); play('reload'); }
@@ -200,8 +276,9 @@ function interact(use) {
       play('take');
     }
   } else if (site) {
-    blocked = horde.list.some((z) => z.health > 0 && distanceTo(site, z) < COMMUNITY.claimThreatRange);
-    prompt = blocked ? 'Clear nearby zombies to claim this shelter' : `Claim ${site.name} as base`;
+    blocked = horde.list.some((z) => z.health > 0 && distanceTo(site, z) < COMMUNITY.claimThreatRange) ||
+      factions.people.some((person) => person.health > 0 && factionStanding(person.group.trust) === 'Hostile' && distanceTo(site, person) < COMMUNITY.claimThreatRange);
+    prompt = blocked ? 'Clear nearby threats to claim this shelter' : `Claim ${site.name} as base`;
     action = 'Claim';
     if (use && !blocked) {
       base = site;
@@ -244,14 +321,15 @@ function player(dt, w) {
   if (state !== 'play') return;
   for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.t -= dt; d.g.rotation.y += dt * 2; d.g.position.y = .8 + Math.sin(time * 3) * .08; d.g.visible = d.t > 5 || Math.sin(d.t * 14) > 0; const got = Math.hypot(d.g.position.x - me.x, d.g.position.z - me.z) < 1.1; if (got) { play('take'); if (d.kind === 'ammo') { fill(); say('', 'Ammo filled'); } else { me.health = me.most; say('', 'Patched up'); } } if (got || d.t < 0) { scene.remove(d.g); drops.splice(i, 1); } }
 }
-function waves(dt) { if (pause > 0) { pause -= dt; if (pause <= 0) nextWave(); return; } next -= dt; if (queue.length && next <= 0 && horde.alive < MAX) { if (spawn(queue[0])) queue.shift(); next = gap; } if (!queue.length && !horde.alive) { pause = 7; if (n) { earn(100 + n * 20); supplies += COMMUNITY.waveSupplies; say('Wave cleared', `+${COMMUNITY.waveSupplies} supplies recovered`); } } }
+function waves(dt) { if (pause > 0) { pause -= dt; if (pause <= 0) nextWave(); return; } next -= dt; if (queue.length && next <= 0 && horde.alive < MAX) { if (spawn(queue[0])) queue.shift(); next = gap; } if (!queue.length && !horde.alive) { pause = 7; if (n) { const recovered = COMMUNITY.waveSupplies + (leader === null ? 0 : 1); earn(100 + n * 20); supplies += recovered; say('Wave cleared', `+${recovered} supplies recovered`); } } }
 
 function hud(dt) {
   set('destination', tracked ? tracked.name : 'Explore the town');
-  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.supplies ? 'Supply cache' : 'Claimable shelter'}` : '');
+  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'}` : '');
   const heading = tracked ? Math.atan2(tracked.x - me.x, me.z - tracked.z) + me.yaw : 0;
   $('bearing').style.transform = `rotate(${heading}rad)`;
-  set('community', `<span>${me.name} · ${livingCount()} alive · ${supplies} supplies</span>Community <kbd>C</kbd>`);
+  set('clock', `Day ${clock.day} · ${clock.clock} · ${clock.phase}`);
+  set('community', `<span>${me.name} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>C</kbd>`);
   const a = own(); if (!a) return; set('wave', n ? `Wave ${n}` : ''); set('left', n && pause <= 0 ? `${queue.length + horde.alive} left` : ''); gainT -= dt; if (gainT < 0) gained = 0; set('points', `<b>${me.points}</b><span>${gained ? '+' + gained : ''}</span>`); set('ammo', `<small>${GUNS[me.gun].name}</small><b>${me.reload > 0 ? '··' : a.clip}</b><span>${a.spare === Infinity ? '∞' : a.spare}</span>`); $('ammo').className = a.clip <= GUNS[me.gun].clip * .25 ? 'low' : '';
   const h = Math.ceil(me.health), key = h + '/' + me.most; if (shown.life !== key) { shown.life = key; const i = $('life').querySelector('i'); i.style.width = `${h / me.most * 100}%`; i.style.background = h / me.most > .5 ? '#7ed36b' : h / me.most > .25 ? '#f0b23c' : '#e2321c'; $('life').querySelector('span').textContent = h; }
   $('cross').style.setProperty('--gap', `${5 + (me.bloom * 9 + me.speed * 1.2) * (1 - aimed) + (me.gun === 'shotgun' ? 9 : 0)}px`); $('cross').style.opacity = aimed > .6 && me.gun !== 'shotgun' ? 0 : 1; for (const id of ['mark', 'from']) { const e = $(id), o = +e.style.opacity; if (o > 0) e.style.opacity = Math.max(0, o - dt * (id === 'mark' ? 5 : .9)); } $('touch').querySelector('[data-do=aim]').classList.toggle('held', input.aim); if (body.classList.contains('touching') !== (input.mode === 'touch')) body.classList.toggle('touching', input.mode === 'touch');
@@ -272,11 +350,20 @@ function step(dt) {
   if (state === 'paused') return;
   time += dt;
   aimed += ((state === 'play' && w.aim && me.reload <= 0 ? 1 : 0) - aimed) * Math.min(1, dt * 13);
-  if (state === 'play') { player(dt, w); if (state === 'play') waves(dt); }
+  if (state === 'play') {
+    advanceWorld(dt);
+    if (state === 'play') player(dt, w);
+    if (state === 'play') waves(dt);
+  }
   if (state === 'manage') return;
   if (state === 'menu') { wander += dt * .16; const g = { x: Math.cos(wander) * 8, z: Math.sin(wander) * 8 }; field.aim(g.x, g.z); if (horde.list.length < 9) { health = 60; pace = 1; const s = SPAWNS[Math.floor(Math.random() * SPAWNS.length)]; const z = horde.add(horde.list.length === 4 ? 'brute' : 'walker', s[0] * .55, s[1] * .55, 60, 1); if (z) push(z, .5, solids); } horde.step(dt, g, field, solids, {}); const a = time * .05 + .9; cam.position.set(Math.cos(a) * 15, 4.6 + Math.sin(time * .1), Math.sin(a) * 15); cam.lookAt(Math.cos(a + 1.9) * 7, 2.2, Math.sin(a + 1.9) * 7); push(V.copy(cam.position), .6, solids); cam.position.x = V.x; cam.position.z = V.z; }
   else { field.aim(me.x, me.z); horde.step(dt, me, field, solids, { bite: state === 'play' ? hurt : null, moan: (z) => { const d = Math.hypot(z.x - me.x, z.z - me.z); if (d < 30) play('moan', panTo(z.x, z.z), Math.min(1, 3.5 / (d + 1.5)), z.kind === 'brute'); } });
     me.shake = Math.max(0, me.shake - dt * 3); const low = state === 'over' ? Math.min(1.25, (me.fallen = (me.fallen || 0) + dt * 2.4)) : (me.fallen = 0), b = Math.min(1, me.speed / 4) * (1 - aimed * .8); cam.position.set(me.x, EYE + me.y + Math.abs(Math.sin(me.walk)) * -.045 * b - low, me.z); cam.rotation.set(me.pitch + Math.sin(time * 41) * .02 * me.shake, me.yaw + Math.sin(time * 37) * .02 * me.shake, Math.cos(me.walk) * .004 * b + low * .5 + me.shake * .03); }
+  if (state === 'play') factions.step(dt, me, field, elapsed, clock.light, (person) => {
+    if (state !== 'play') return;
+    play('pistol', panTo(person.x, person.z), .5);
+    hurt(person, HUMANS.damage, false);
+  });
   const fov = 74 - aimed * (me.gun === 'rifle' ? 34 : 22) + (me.speed > 5 && state === 'play' ? 4 : 0); if (Math.abs(cam.fov - fov) > .1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix(); }
   arms.step(dt, { walk: me.walk, speed: me.speed, look: w.look, aiming: w.aim, reload: me.reload > 0 ? 1 - me.reload / (GUNS[me.gun].reload * (me.trait.reload ?? 1)) : 0, down: state === 'over' ? 1 : 0 });
   torch.intensity = state === 'menu' ? 0 : 22; D.set(0, 0, -1).applyQuaternion(cam.quaternion); torch.position.copy(cam.position).addScaledVector(V.set(1, 0, 0).applyQuaternion(cam.quaternion), .25); torch.position.y -= .2; torch.target.position.copy(cam.position).addScaledVector(D, 12); burst.position.copy(cam.position).addScaledVector(D, .9); burst.intensity = Math.max(0, burst.intensity - dt * 700);
@@ -285,9 +372,11 @@ function step(dt) {
   if (state === 'play') hud(dt);
 }
 function size() { R.setPixelRatio(ratio); R.setSize(innerWidth, innerHeight, false); cam.aspect = arms.cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); arms.cam.updateProjectionMatrix(); } addEventListener('resize', size);
-function draw() { updateMarkers({ visible: state !== 'menu', base, looted, time }); town.step(time, cam.position); R.clear(); R.render(scene, cam); if (state === 'play' || state === 'over') { R.clearDepth(); R.render(arms.scene, arms.cam); } }
+function draw() { updateMarkers({ visible: state !== 'menu', base, looted, time }); factions.draw(state !== 'menu'); town.step(time, cam.position, state === 'menu' ? 0 : clock.light); R.clear(); R.render(scene, cam); if (state === 'play' || state === 'over') { R.clearDepth(); R.render(arms.scene, arms.cam); } }
 // ---- the clock. When a machine can't keep up, the picture gets a little coarser instead of slower
 let slowFor = 0, manual = false; function tick(t) { requestAnimationFrame(tick); if (manual) return; const real = Math.min(.25, (t - last) / 1000 || .016); last = t; if (state === 'paused' || state === 'manage') { step(.016); return; } slowFor = real > .024 ? slowFor + real : Math.max(0, slowFor - real * .5); if (slowFor > 2.5 && ratio > .75) { ratio = Math.max(.75, ratio * .85); slowFor = 0; size(); } step(Math.min(.05, real)); if (state !== 'manage') draw(); }
 size(); arms.show('pistol'); enter('menu'); menuText(); addEventListener('pointerdown', () => { if (state !== 'play') setTimeout(menuText); }); requestAnimationFrame(tick);
 /** For the tests: look at the game, or run it by hand. */
+const testWorld = () => ({ elapsed, clock, leader, groups: factions.groups.map(({ site, trust }) => ({ id: site.id, trust })) });
 window.DW = { me, horde, field, solids, input, cam, R, wave: () => n, state: () => state, go, stop, draw, bare: () => { town.step(time, cam.position); R.clear(); R.render(scene, cam); }, manual: (on) => (manual = on), step, spawnAt: (k, x, z, h = 80) => { const o = horde.add(k, x, z, h, 1); if (o) o.rise = 1; return o; }, skip: (to) => { horde.clear(); queue = []; n = to - 1; pause = .01; }, buy: (k) => buy(SHOPS.find((s) => s.kind === k)), hold: () => { pause = 1e9; queue = []; }, drop };
+Object.assign(window.DW, { world: testWorld, advanceWorld });
