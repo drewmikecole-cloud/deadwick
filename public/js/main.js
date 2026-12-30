@@ -62,7 +62,7 @@ function checkpoint(data = readCampaigns()) {
   data.slots[campaignSlot] = snapshot();
   const saved = writeCampaigns(data);
   autosave = elapsed + CAMPAIGN.autosaveGap;
-  $('campaign-exit').textContent = saved ? 'Save and Exit' : 'Retry Save and Exit';
+  $('campaign-exit-label').textContent = saved ? 'Save and Exit' : 'Retry Save and Exit';
   return saved;
 }
 function attachTurned(zombie, look) {
@@ -243,12 +243,14 @@ $('community-panel').addEventListener('click', (event) => {
 });
 
 function menuText() {
-  const best = save.best; $('sound').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`; $('play').textContent = state === 'paused' ? 'Go on' : state === 'over' ? 'Try again' : 'Play';
+  const best = save.best; $('sound').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`; $('play-label').textContent = state === 'paused' ? 'Go on' : state === 'over' ? 'Try again' : 'Waves Mode';
+  $('waves-description').hidden = state !== 'menu';
   $('campaign-open').hidden = state !== 'menu';
   $('campaign-exit').hidden = campaignSlot === null || !['over', 'paused'].includes(state);
   $('play').hidden = state === 'over' && campaignSlot !== null;
   $('menu').querySelector('h1').textContent = state === 'over' ? 'Community lost' : state === 'paused' ? 'Paused' : 'Lost Hope';
-  $('lead').textContent = state === 'over' ? `Your last survivor fell on ${campaignSlot === null ? `wave ${n}` : `day ${clock.day}`}. The squad took down ${me.kills} zombies.` : state === 'paused' ? `${livingCount()} survivors · ${base?.name ?? 'No base claimed'}` : 'Survive waves in Play, or build a lasting settlement in Community Mode.';
+  $('lead').hidden = state === 'menu';
+  $('lead').textContent = state === 'over' ? `Your last survivor fell on ${campaignSlot === null ? `wave ${n}` : `day ${clock.day}`}. The squad took down ${me.kills} zombies.` : state === 'paused' ? `${livingCount()} survivors · ${base?.name ?? 'No base claimed'}` : '';
   $('score').textContent = best ? `Best: wave ${best.wave}, ${best.kills} zombies` : '';
   $('how').innerHTML = input.mode === 'touch' ? 'Left thumb walks, right thumb looks. Push the stick up to run. Open <b>Community</b> to switch survivors and manage your base.' : input.mode === 'pad' ? 'Sticks walk and look. <b>RT</b> fire, <b>LT</b> aim, <b>X</b> reload, <b>Y</b> swap guns, <b>B</b> interact, <b>LB</b> run, <b>View / Select</b> community. In Community, use the <b>D-pad</b> and <b>A</b>.' : '<b>W A S D</b> walk, <b>Shift</b> run, <b>mouse</b> look and fire, <b>right button</b> aim, <b>R</b> reload, <b>Q</b> swap guns, <b>E</b> interact, <b>C</b> community, <b>Esc</b> pause.';
 }
@@ -287,6 +289,20 @@ function begin(crew) {
 function go() { if (state === 'over' && campaignSlot !== null) return; wake(); rest(false); if (state === 'paused') enter('play'); else begin(); if (input.mode === 'mouse') input.lock(); }
 function stop() { if (state !== 'play') return; checkpoint(); enter('paused'); menuText(); rest(true); }
 $('play').onclick = go; $('sound').onclick = () => { wake(); mute(!isMuted()); menuText(); };
+function showSettings(open) {
+  $('settings-panel').hidden = !open;
+  $('settings-open').setAttribute('aria-expanded', open);
+  $('menu').querySelector('.menu-actions').hidden = open;
+  (open ? $('sound') : $('settings-open')).focus();
+}
+$('settings-open').onclick = () => showSettings(true);
+$('settings-back').onclick = () => showSettings(false);
+$('menu').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('settings-panel').hidden) {
+    event.stopPropagation();
+    showSettings(false);
+  }
+});
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && input.mode === 'mouse') stop(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 
 const earn = (p) => { me.points += p; gained += p; gainT = 1.2; }, panTo = (x, z) => { const a = Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw; return -Math.sin(a) * .8; };
@@ -480,6 +496,21 @@ function hud(dt) {
 let wander = 0;
 function step(dt) {
   const w = input.read(dt);
+  if (['menu', 'paused', 'over'].includes(state)) {
+    const settingsOpen = !$('settings-panel').hidden;
+    if (settingsOpen && w.did.has('pause')) { showSettings(false); return; }
+    if (w.did.has('previous') || w.did.has('following') || w.did.has('activate')) {
+      const buttons = [...$('menu').querySelectorAll('button')].filter((button) => !button.closest('[hidden]'));
+      const current = buttons.indexOf(document.activeElement);
+      if (w.did.has('activate')) (buttons[current] ?? buttons[0])?.click();
+      else {
+        const direction = w.did.has('previous') ? -1 : 1;
+        buttons[current < 0 ? 0 : (current + direction + buttons.length) % buttons.length]?.focus();
+      }
+      return;
+    }
+    if (settingsOpen) w.did.delete('start');
+  }
   if (state === 'campaign') return;
   if (state === 'intro') {
     introTime += dt;

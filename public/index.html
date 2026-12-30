@@ -43,16 +43,24 @@
   <button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="use" hidden>Use</button><button data-do="pause" aria-label="Pause">II</button>
 </div>
 <main id="menu">
-  <h1>Lost Hope</h1>
-  <p id="lead">Take three survivors into a town overrun by the dead. Find shelter, scavenge supplies, and build a community that can hold out.</p>
-  <p id="score"></p>
-  <div class="menu-actions">
-    <button id="play" type="button">Play</button>
-    <button id="campaign-open" type="button">Community Mode</button>
-    <button id="campaign-exit" type="button" hidden>Save and Exit</button>
+  <div class="menu-shell">
+    <h1>Lost Hope</h1>
+    <p id="lead" hidden></p>
+    <nav class="menu-actions" aria-label="Game menu">
+      <button id="campaign-open" type="button" aria-labelledby="community-menu-label"><span id="community-menu-label">Community</span><small>Start or continue a saved settlement</small></button>
+      <button id="play" type="button" aria-labelledby="play-label"><span id="play-label">Waves Mode</span><small id="waves-description">Fight off escalating waves</small></button>
+      <button id="settings-open" type="button" aria-labelledby="settings-menu-label" aria-controls="settings-panel" aria-expanded="false"><span id="settings-menu-label">Settings</span><small>Sound and controls</small></button>
+      <button id="campaign-exit" type="button" hidden><span id="campaign-exit-label">Save and Exit</span></button>
+    </nav>
+    <section id="settings-panel" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title">Settings</h2>
+      <button id="sound" type="button">Sound: on</button>
+      <h3>Controls</h3>
+      <p id="how"></p>
+      <button id="settings-back" type="button">Back</button>
+    </section>
+    <p id="score"></p>
   </div>
-  <button id="sound" type="button">Sound: on</button>
-  <p id="how"></p>
 </main>
 <section id="campaign-screen" hidden aria-labelledby="campaign-title">
   <div class="campaign-shell">

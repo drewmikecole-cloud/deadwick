@@ -13,7 +13,13 @@ try {
     await community.keyboard.down('w'); await step(frames);
     await community.keyboard.up('w'); await step(10);
   };
-  await community.getByRole('button', { name: 'Play', exact: true }).click();
+  await community.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.ok(await community.getByRole('heading', { name: 'Controls' }).isVisible());
+  await community.getByRole('button', { name: 'Sound: on', exact: true }).click();
+  assert.equal(await community.evaluate(() => localStorage.getItem('deadwick.muted')), '1');
+  await community.keyboard.press('Escape');
+  assert.ok(await community.getByRole('button', { name: 'Settings', exact: true }).isVisible());
+  await community.getByRole('button', { name: 'Waves Mode', exact: true }).click();
   await press('c');
   assert.equal(await community.locator('.survivor').count(), 3);
   assert.equal(await community.locator('#community-summary').textContent(), '3 survivors · 2 supplies');
@@ -45,7 +51,7 @@ try {
   await community.close();
 
   const world = await open({ viewport: { width: 1024, height: 576 } });
-  await world.getByRole('button', { name: 'Play', exact: true }).click();
+  await world.getByRole('button', { name: 'Waves Mode', exact: true }).click();
   await world.evaluate(() => { DW.hold(); DW.input.pressed.add('community'); DW.step(1 / 60); });
   await world.getByRole('button', { name: 'Appoint active survivor' }).click();
   assert.equal(await world.evaluate(() => DW.world().leader), 0);
@@ -79,7 +85,7 @@ try {
   await world.close();
 
   const campaign = await open({ viewport: { width: 1024, height: 576 } });
-  await campaign.getByRole('button', { name: 'Community Mode', exact: true }).click();
+  await campaign.getByRole('button', { name: 'Community', exact: true }).click();
   assert.equal(await campaign.locator('.save-card').count(), 3);
   await campaign.getByRole('button', { name: 'New Save 1', exact: true }).click();
   const founder = campaign.locator('[data-founder="0"]');
@@ -102,7 +108,7 @@ try {
   await campaign.reload();
   await campaign.waitForFunction(() => window.DW);
   await campaign.evaluate(() => DW.manual(true));
-  await campaign.getByRole('button', { name: 'Community Mode', exact: true }).click();
+  await campaign.getByRole('button', { name: 'Community', exact: true }).click();
   await campaign.getByRole('button', { name: 'New Save 2', exact: true }).click();
   await campaign.locator('[data-founder="1"] [data-legacy]').selectOption('0');
   assert.equal(await campaign.locator('[data-founder="1"] input').inputValue(), retired);
