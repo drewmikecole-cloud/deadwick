@@ -52,6 +52,15 @@ export const AQUARIUM_TANK = {
 };
 // Rectangles shared by the world and the paper map: x, z, width, depth.
 export const OUTER_ROADS = [
+  // Local streets link the neighborhood entrances to the existing through roads.
+  [70, -67, 62, 6], [102, -33, 6, 72], [56, -39, 34, 5], // Orchard Heights
+  [22, -77, 44, 6], [-13, -76, 26, 5], // Northgate
+  [20, 44, 40, 5], [11, 64, 22, 5], [10, 83, 20, 5], [-19, 64, 38, 5], // Southline
+  [-64, -35, 50, 6], [-57, 65, 36, 5], // Westbank Works
+  [-198, 82, 20, 5], [-196, 119, 22, 5], [-225, 114, 38, 5], // Mill Creek
+  [-70, 231, 130, 5], [-135, 212, 5, 40], // Cedar Flats
+  [236, 55, 16, 5], [239, 80, 22, 5], [234, 115, 12, 5], [201, 102, 24, 5], // Reedbank
+  [54, 260, 136, 6], [93, 246, 6, 32], // Southpoint
   [221, 0, 70, 10], [228, 47, 8, 94], [214, -39, 8, 78],
   [-218, 47, 8, 84], [-162, 46, 115, 8], [-222, -13, 8, 38],
   [-206, 92, 8, 170], [-145, 194, 115, 8], [-28, 194, 125, 8],

@@ -106,6 +106,7 @@ const works = buildView(scene, townPainting);
 let remains = [], digging = null; // the bodies and graves of those you lost
 const cemetery = graveView(scene, townPainting), drawCars = carView(scene, townPainting), drawLocker = lockerView(scene, townPainting), drawRadio = radioView(scene, townPainting);
 let packs = [], packCount = 0, nextPack = { swarm: Infinity, horde: Infinity }; // the dead that wander in numbers
+let doorPositions = {};
 let siege = null, nextSiege = Infinity, sieges = 0, gates = [], radioFixed = false, siegeGround = null; // gates: how whole each door of your base is, from 1 down to 0
 let demand = null, nextTribute = null;
 let cars = [], driving = null, riders = [], orbit = 0, tilt = 0, gnaw = 0, locker = [], leftovers = {}, storeAt = null; // leftovers: what did not fit in your pack, by where it lies
@@ -164,7 +165,7 @@ const refreshCommunity = () => {
 function setTerrain(expanded) {
   if (expanded && !campaignTerrain) {
     const all = townSolids(true), fixed = Object.assign(all.filter(({ car }) => car === undefined), { half: all.half });
-    campaignTerrain = { fixed, solids: fixed, field: new Field(fixed), visuals: districts(scene), shut: [...SAFEHOUSES, ...BUILDINGS].flatMap(doorways) };
+    campaignTerrain = { fixed, solids: fixed, field: new Field(fixed), visuals: districts(scene) };
   }
   if (expanded) layCars();
   solids = expanded ? campaignTerrain.solids : roundSolids;
@@ -176,17 +177,28 @@ function layCars() {
   campaignTerrain.open = campaignTerrain.field = new Field(campaignTerrain.solids);
 }
 /** Hangs the doors of your base. Call it whenever the base changes. */
-const wholeDoors = () => doorways(base).filter((_, i) => (gates[i] ?? 1) > 0);
+const doorId = (place, door) => place.id + ':' + door.edge;
+const intactDoor = (place, i) => place !== base || (gates[i] ?? 1) > 0;
+const wholeDoors = () => doorways(base).filter((door, i) => intactDoor(base, i) && doorPositions[doorId(base, door)] !== true);
+const doorGoal = (door, nearby = false) => door.manual ?? (!door.held || nearby);
 function secureBase() {
   const expanded = campaignSlot !== null, shut = expanded && base ? wholeDoors() : [];
-  const locked = expanded ? BUILDINGS.filter((house) => house !== base && houseLocked(house))
-    .flatMap((house) => doorways(house).map((door) => ({ ...door, locked: true, open: 0, house }))) : [];
+  const previous = new Map(doors.filter(({ id }) => id).map(({ id, open }) => [id, open]));
+  const entrances = expanded ? [...SAFEHOUSES, ...BUILDINGS].flatMap((place) => {
+    const locked = place !== base && houseLocked(place);
+    return doorways(place).flatMap((door, i) => {
+      if (!intactDoor(place, i)) return [];
+      const id = doorId(place, door), manual = doorPositions[id], held = place === base;
+      return [{ ...door, id, locked, house: place, manual, held, open: locked ? 0 : previous.get(id) ?? Number(manual ?? !held) }];
+    });
+  }) : [];
+  const closed = entrances.filter(({ locked, manual }) => locked || manual === false);
   // ---- what you have built stands in everybody's way; doors only in that of others
-  const raw = expanded ? campaignTerrain.solids : roundSolids, own_ = expanded ? builds : [], walls = [...locked, ...own_.filter(({ type }) => type !== 'gate').flatMap(boxesOf)], builtGates = own_.filter(({ type }) => type === 'gate').map((piece) => ({ piece, box: boxesOf(piece)[0] }));
+  const raw = expanded ? campaignTerrain.solids : roundSolids, own_ = expanded ? builds : [], walls = [...closed, ...own_.filter(({ type }) => type !== 'gate').flatMap(boxesOf)], builtGates = own_.filter(({ type }) => type === 'gate').map((piece) => ({ piece, box: boxesOf(piece)[0] }));
   buildBoxes = [...walls, ...builtGates.map(({ box }) => box)];
   if (expanded) { campaignTerrain.open ??= campaignTerrain.field; solids = walls.length ? Object.assign([...raw, ...walls], { half: raw.half }) : raw; campaignTerrain.field = walls.length ? new Field(solids) : campaignTerrain.open; }
   siegeGround = null; siege?.paths.clear();
-  secureBase.ground = Object.assign([...raw, ...locked, ...shut], { half: raw.half }); // what is there without anything you built
+  secureBase.ground = Object.assign([...raw, ...closed, ...shut], { half: raw.half }); // what is there without anything you built
   shut.push(...builtGates.map(({ box }) => box));
   rawField = buildBoxes.length ? new Field(base ? Object.assign([...raw, ...wholeDoors()], { half: raw.half }) : raw) : null;
   field = expanded ? campaignTerrain.field : roundField;
@@ -199,8 +211,7 @@ function secureBase() {
     barred = Object.assign([...solids, ...shut], { half: solids.half });
     field = new Field(barred);
   }
-  doors = expanded ? [...SAFEHOUSES, ...(base?.type ? [base] : [])].flatMap((place) => (place === base ? wholeDoors() : doorways(place)).map((door) => ({ ...door, held: place === base, open: place === base ? 0 : 1 }))) : [];
-  doors.push(...locked);
+  doors = entrances;
   doors.push(...builtGates.map(({ piece, box }) => ({ ...box, x: piece.x, z: piece.z, held: true, open: 0, built: piece.id })));
   factions.setTerrain(barred);
 }
@@ -413,7 +424,7 @@ function seekPrey(z, goal) {
 /** With you behind its doors, the dead gather outside the nearest one. */
 function besieged() {
   if (!inBase(me)) return me;
-  const door = nearest(doors.filter((door) => door.held && !door.built));
+  const door = nearest(doors.filter((door) => door.held && !door.built && door.manual !== true));
   if (!door) return me; // no door left to stand behind
   return { x: door.x, z: door.z + door.edge * .9 };
 }
@@ -521,7 +532,7 @@ function siegeStep(dt) {
   // hands on the doors
   let down = null;
   doorways(base).forEach((door, i) => {
-    if ((gates[i] ?? 1) <= 0) return;
+    if (!intactDoor(base, i) || doorPositions[doorId(base, door)] === true) return;
     const at = them.filter((z) => !inBase(z) && Math.hypot(z.x - door.x, z.z - door.z - door.edge * .6) < SIEGE.reach); if (!at.length) return;
     gates[i] = Math.max(0, (gates[i] ?? 1) - wearOf(at.map(({ kind }) => kind), level) * dt);
     for (const z of at) if (!z.swing && Math.random() < dt * 1.4) { z.swing = 1; if (distanceTo(z, me) < 34) play('thud', panTo(z.x, z.z)); }
@@ -1158,7 +1169,7 @@ function dent(car, harm_) {
   if (alive && !car.health) { say(`The ${carName(car).toLowerCase()} broke down`, 'It takes a repair kit to get it going again'); play('break'); checkpoint(); }
 }
 function driveStep(dt, w) {
-  const car = driving, near = [...barred, ...campaignTerrain.shut].filter((s) => s.x0 < car.x + 6 && s.x1 > car.x - 6 && s.z0 < car.z + 6 && s.z1 > car.z - 6), had = car.fuel;
+  const car = driving, near = barred.filter((s) => s.x0 < car.x + 6 && s.x1 > car.x - 6 && s.z0 < car.z + 6 && s.z1 > car.z - 6), had = car.fuel;
   const from = { x: car.x, z: car.z }, hit = drive(car, { gas: -w.y, steer: w.x, brake: input.keys.has('Space') || w.did.has('jump') }, dt, Object.assign(near, { half: barred.half }));
   car.rolled = (car.rolled ?? 0) + car.v * dt;
   if (hit > DRIVE.crash) { dent(car, (hit - DRIVE.crash) * 3.2 + 3); noise('crash', car); play('crash'); }
@@ -1187,7 +1198,7 @@ function driveStep(dt, w) {
   Object.assign(me, { x: car.x, z: car.z, y: 0, vx: 0, vz: 0, speed: 0, yaw: car.yaw + Math.PI, pitch: 0, bloom: 0, held: w.fire });
   for (const member of riders) Object.assign(member, { x: car.x, z: car.z, moving: false, stuck: 0 });
   me.calm += dt; if (me.calm > 4.5 && me.health < me.most) me.health = Math.min(me.most, me.health + 14 * (me.trait.recovery ?? 1) * dt);
-  for (const door of doors) door.open += ((door.held ? 0 : 1) - door.open) * Math.min(1, dt * 9);
+  for (const door of doors) if (!door.locked) door.open += (Number(doorGoal(door)) - door.open) * Math.min(1, dt * 9);
   graveStep(dt, { x: 0, y: 0 });
   engine(runs(car) ? car.v : null);
   const why = car.health <= 0 ? 'Broken down · ' : car.fuel <= 0 ? 'Out of gas · ' : '', key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
@@ -1324,7 +1335,7 @@ function snapshot() {
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
     claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, relationships, forcedDoors,
     materials, gathered, felled: [...felled], seed, found: [...found], obituaries, npcs, builds, built, nextMeeting, nextCall, callCount, remains: remains.map((one) => one.state === 'carried' ? { ...one, state: 'body', x: me.x, z: me.z } : one),
-    radioFixed, gates, sieges, packs, demand, nextTribute, nextSiege: Number.isFinite(nextSiege) ? nextSiege : null, nextPack: Object.fromEntries(Object.entries(nextPack).map(([kind, at]) => [kind, Number.isFinite(at) ? at : null])),
+    radioFixed, gates, doorPositions, sieges, packs, demand, nextTribute, nextSiege: Number.isFinite(nextSiege) ? nextSiege : null, nextPack: Object.fromEntries(Object.entries(nextPack).map(([kind, at]) => [kind, Number.isFinite(at) ? at : null])),
     siege: siege && { phase: siege.phase, until: siege.until, left: siege.left, size: siege.size, before: siege.before, inside: siege.inside },
     rooms: 1, elapsed, leader, encounter, player: { x, z, yaw, pitch, points, kills, heads, upper: me.upper || null }, ended: state === 'over',
     zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, was, call, siege: after, quick, pack }) => ({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, was, call, pack, ...(after ? { siege: true } : {}), ...(quick ? { quick } : {}) })),
@@ -1352,6 +1363,7 @@ function restore(data) {
   nextTribute = data.nextTribute ?? null;
   relationships = data.relationships ?? {};
   forcedDoors = data.forcedDoors ?? {};
+  doorPositions = data.doorPositions ?? {};
   ({ active, supplies, level, elapsed, leader, encounter } = data);
   clock = worldClock(elapsed);
   looted = new Set(data.looted);
@@ -1823,6 +1835,7 @@ function begin(crew) {
   if (driving) engine(null);
   driving = null; riders = []; locker = []; leftovers = {}; storeAt = null; body.classList.remove('driving');
   cars = VEHICLES.map((car) => ({ ...car, health: 0, fuel: 0, trunk: [], known: false }));
+  doorPositions = {};
   packs = []; packCount = 0; siege = null; sieges = 0; gates = []; radioFixed = false; nextSiege = Infinity; for (const kind of Object.keys(PACKS)) nextPack[kind] = between(PACKS[kind].first);
   base = null; builds = []; built = 0; stopBuilding(); nextMeeting = RESCUE.first; nextCall = RESCUE.callFirst; callCount = 0; noteUntil = 0; remains = []; digging = null;
   found = new Set();
@@ -2281,6 +2294,8 @@ function interact(use) {
     .sort((a, b) => distanceTo(me, a) - distanceTo(me, b))[0];
   const spot = campaign && armsNearby(facing), box = interior && boxNearby(interior, facing), load = campaign && carried(), fallen = campaign && fallenNear(facing), atLocker = campaign && base && !load && distanceTo(me, lockerSpot()) < STORE.reach && (facing(lockerSpot()) > .3 || distanceTo(me, lockerSpot()) < .7), wheels = campaign && !load && carJob(facing);
   const access = campaign && !load && accessJob(facing);
+  const entrance = campaign && !load && doors.find((door) => door.id && !door.locked &&
+    distanceTo(me, door) < 1.3 && (facing(door) > .55 || distanceTo(me, door) < .55));
   const by = campaign && envoy();
   const captive = campaign && captivePlaces().find((place) => distanceTo(me, place) < TRIBUTE.cageRange && facing(place) > .35 && clear(me.x, me.z, place.x, place.z, solids, 0));
   const flight = !load && interior && upperStorey(interior);
@@ -2350,6 +2365,20 @@ function interact(use) {
     const whole = gates[toMend] ?? 1, cost = [SIEGE.repair, { metal: 2 }, { sticks: 4 }].find((one) => affords(one, stock()));
     blocked = !cost; prompt = `${whole ? 'Repair' : 'Rebuild'} the door <b>${Math.ceil(whole * 100)}% · ${Object.entries(cost ?? SIEGE.repair).map(([id, n]) => `${n} ${id}`).join(', ')}</b>`; action = 'Repair';
     if (use && !blocked) mendDoor(toMend);
+  } else if (entrance) {
+    const open = doorGoal(entrance);
+    prompt = open ? 'Close door' : 'Open door';
+    action = open ? 'Close' : 'Open';
+    if (use) {
+      const occupied = open && [me, ...present(), ...horde.list.filter(({ health }) => health > 0), ...bodies(), ...cars]
+        .some((one) => one.x > entrance.x0 - .4 && one.x < entrance.x1 + .4 &&
+          one.z > entrance.z0 - .45 && one.z < entrance.z1 + .45);
+      if (occupied) say('', 'The doorway is blocked');
+      else {
+        doorPositions[entrance.id] = !open;
+        secureBase(); play('safe'); checkpoint();
+      }
+    }
   } else if (atRadio) {
     const have = !hasRadio() && radioHave(); blocked = have && !radioReady(have);
     prompt = !have ? 'Listen to the radio' : blocked ? `Broken radio · Needs ${RADIO_FIX.parts} parts and ${RADIO_FIX.metal} metal <b>${Math.min(have.parts, RADIO_FIX.parts)}/${RADIO_FIX.parts} · ${Math.min(have.metal, RADIO_FIX.metal)}/${RADIO_FIX.metal}</b>` : 'Fix the radio'; action = have ? 'Fix' : 'Listen';
@@ -2519,7 +2548,7 @@ function player(dt, w) {
   if (carried()) { if (w.did.has('retire') || input.mode === 'pad' && w.did.has('reload')) putDown(); w.fire = false; for (const name of ['reload', 'retire']) w.did.delete(name); }
   if (!building && !carried() && w.did.has('melee')) strike(GUNS[me.gun].melee ? GUNS[me.gun] : BASH);
   if (w.fire && (GUNS[me.gun].auto || !me.held || input.mode === 'touch')) { const ready = me.cool <= 0 && me.reload <= 0; shoot(w); if (ready && me.cool > 0 && remains.length) doubleTap(); } if (!building) me.held = w.fire; if (w.did.has('reload') || !own().clip && me.cool <= -.1) reload(); if (w.did.has('swap')) swap(); [['gun1', 'pistol'], ['gun2', 'shotgun'], ['gun3', RIFLES.filter((id) => me.own[id]).find((id, i, all) => i > all.indexOf(me.gun)) ?? RIFLES.find((id) => me.own[id])], ['gun4', 'crossbow'], ['gun5', MELEE.find((id) => me.own[id])]].forEach(([a, g]) => w.did.has(a) && g && swap(g));
-  for (const door of doors) if (!door.locked) door.open += ((!door.held || distanceTo(me, door) < COMMUNITY.doorRange || others().some((member) => member.moving && distanceTo(member, door) < 1.8) ? 1 : 0) - door.open) * Math.min(1, dt * 9);
+  for (const door of doors) if (!door.locked) door.open += (Number(doorGoal(door, distanceTo(me, door) < COMMUNITY.doorRange || others().some((member) => member.moving && distanceTo(member, door) < 1.8))) - door.open) * Math.min(1, dt * 9);
   const infirmary = level >= 1 && atBase();
   me.calm += dt;
   if (me.calm > 4.5 && me.health < me.most) me.health = Math.min(me.most, me.health + ((infirmary ? COMMUNITY.infirmaryRecovery : 14) + (warmed(me) ? BUILD.warmth : 0)) * (me.trait.recovery ?? 1) * dt);
@@ -2550,7 +2579,7 @@ function hud(dt) {
   const safeNote = !safe ? '' : found.has('open:' + safe.id) ? ' · Safe open' : found.has('code:' + safe.id) ? ` · Safe code ${safeCode(seed, safe.id)}` : ' · Locked gun safe';
   const inside = interior ?? (campaignSlot !== null && SAFEHOUSES.find((site) => insideBuilding(site, me)));
   const sweep = inside && infectedRooms(inside);
-  set('building-status', me.upper && interior ? `${interior.name} · Floor 2 · ${roomAt(upperRoom().upper, me)?.name ?? 'Landing'}` : inBase(me) ? `${base.name} · ${invaded ? 'Infected inside!' : gates.includes(0) ? 'Door breached' : 'Doors secured'}${safeNote}` :
+  set('building-status', me.upper && interior ? `${interior.name} · Floor 2 · ${roomAt(upperRoom().upper, me)?.name ?? 'Landing'}` : inBase(me) ? `${base.name} · ${invaded ? 'Infected inside!' : gates.includes(0) ? 'Door breached' : doors.some((door) => door.held && door.manual === true) ? 'Door open' : 'Doors secured'}${safeNote}` :
     inside ? `${inside.name} · ${sweep || (SITE_LOOT.get(inside.id).some((spot) => !found.has(spot.id)) ? 'Loose loot inside' : 'Rooms searched')}${safeNote}` : '');
   set('room-status', inside && !me.upper ? [upperStorey(inside) && 'Floor 1', roomAt(inside, me)?.name].filter(Boolean).join(' · ') : '');
   const target = tracked === interior && tracked?.loot && !outerSite(tracked) && !looted.has(tracked.id) ? tracked.loot : tracked?.entry && !insideBuilding(tracked, me) && distanceTo(me, tracked.entry) > 1.5 ? tracked.entry : tracked;
