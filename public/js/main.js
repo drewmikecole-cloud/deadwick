@@ -6,7 +6,7 @@ import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
 import { Input } from './input.js';
-import { wake, play, engine, mute, isMuted, rest } from './sound.js';
+import { wake, play, engine, mute, isMuted, rest, score } from './sound.js';
 import { distanceTo, drawCommunity, siteMarkers, wearName } from './community.js';
 import { buildFactions } from './factions.js';
 import { escapeText, profile, newCrew, legacyProfile, readCampaigns, writeCampaigns } from './campaign.js';
@@ -2334,7 +2334,7 @@ function interact(use) {
   const interior = buildings().find((building) => insideBuilding(building, me));
   const indoors = interior ?? (campaign && SAFEHOUSES.find((building) => insideBuilding(building, me)));
   const home = base && (inBase(me) || distanceTo(me, base) < COMMUNITY.claimRange);
-  const shop = SHOPS.find((place) => !(campaign && GUNS[place.kind]) && distanceTo(me, place) < 2.3);
+  const shop = !campaign && SHOPS.find((place) => distanceTo(me, place) < 2.3);
   const building = buildings().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
   const pickup = campaign && [...readyGathering(), ...lying()].find((place) => distanceTo(me, place) < GATHER.range);
   const tree = campaign && GATHER_TREES.find((place) => !felled.has(place.id) && distanceTo(me, place) < GATHER.chopRange);
@@ -2672,6 +2672,7 @@ function crowdLine() {
   return siege.phase === 'warn' ? [`Siege in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, atBase() ? 'Bar the doors and get ready' : `Get back to ${base.name}`] : ['Siege', `${them} of the dead · ${whole > 0 ? `Door ${Math.ceil(whole * 100)}%` : 'Door down'}${atBase() ? '' : ` · Defend ${base.name}`}`];
 }
 function step(dt) {
+  score(campaignSlot !== null && ['play', 'paused', 'manage', 'squad', 'talk', 'tribute'].includes(state));
   const w = input.read(dt);
   if (state === 'play' && GUNS[me.gun].melee) w.aim = false;
   if (['menu', 'paused', 'over'].includes(state)) {
@@ -2801,6 +2802,7 @@ function drawStage() {
 }
 function draw() {
   drawBarks();
+  R.toneMappingExposure = campaignSlot !== null && !['intro', 'squad'].includes(state) ? 1.08 : 1.25;
   if (state === 'squad') { drawStage(); return; }
   if (state === 'intro') { intro.frame(R, introTime, cam.aspect); return; }
   const fieldVisible = state !== 'menu' && state !== 'campaign';
@@ -2808,7 +2810,7 @@ function draw() {
   town.roundOnly.visible = town.beyond.visible = !expanded;
   campaignTerrain?.visuals.show(expanded, looted, siteStatus, { table: table(), gathered, felled, day: clock.day, doors: doors.filter((door) => !door.built), seed, found, me });
   works.draw({ visible: expanded, builds, openings: new Map(doors.filter((door) => door.built).map((door) => [door.built, door.open])), ghost: building && state === 'play' ? planned : null, base, time });
-  town.boards.forEach((board, i) => { board.visible = !(expanded && GUNS[SHOPS[i].kind]); }); // in Community Mode guns are found, not bought
+  for (const board of town.boards) board.visible = fieldVisible && !expanded;
   drawCompanions();
   drawStrangers(expanded);
   drawRadio(expanded && base ? radioPosition(base) : null, hasRadio(), time);
@@ -2817,7 +2819,7 @@ function draw() {
   updateMarkers({ visible: fieldVisible, base, looted, time, campaign: expanded });
   factions.draw(fieldVisible);
   factions.drawCaptives(fieldVisible && expanded ? captivePlaces() : []);
-  town.step(time, cam.position, fieldVisible ? clock.light : 0);
+  town.step(time, cam.position, fieldVisible ? clock.light : 0, expanded || !fieldVisible);
   scene.fog.density += expanded ? .018 : .012;
   R.clear(); R.render(scene, cam);
   if ((state === 'play' || state === 'over') && !driving) { R.clearDepth(); R.render(arms.scene, arms.cam); }

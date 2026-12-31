@@ -50,7 +50,7 @@ function car(k, paint) {
 }
 
 export function buildTown(scene, { low }) {
-  const core = new Kit(), coreGlow = new Kit(), original = new Kit(), originalGlow = new Kit(), dark = [], uniforms = { t: { value: 0 }, daylight: { value: 0 } }; scene.fog = new T.FogExp2(FOG, .0165); scene.background = new T.Color(FOG);
+  const core = new Kit(), coreGlow = new Kit(), original = new Kit(), originalGlow = new Kit(), dark = [], uniforms = { t: { value: 0 }, daylight: { value: 0 }, overcast: { value: 0 } }; scene.fog = new T.FogExp2(FOG, .0165); scene.background = new T.Color(FOG);
   let kit = original, glow = originalGlow;
   const roundOnly = new T.Group();
   scene.add(roundOnly);
@@ -117,19 +117,26 @@ void main(){vec2 p=vec2(u.x*2.-1.,u.y);p.x+=(n(vec2(p.x*2.+s,u.y*3.-t*2.6))-.5)*
   { const t = canvasTex(1024, 256, (g) => { g.shadowColor = '#ff3b5e'; g.shadowBlur = 34; g.fillStyle = '#ffd3da'; g.font = '900 190px "Arial Narrow",Impact,sans-serif'; g.textAlign = 'center'; for (let i = 0; i < 3; i++) g.fillText('DINER', 512, 196); }), m = new T.Mesh(new T.PlaneGeometry(6, 1.5), new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); m.position.set(DINER.x, DINER.h + 1.1, DINER.z - DINER.d / 2); m.rotation.y = PI; scene.add(m); const l = new T.PointLight('#ff3b5e', 16, 12, 1.7); l.position.set(DINER.x, DINER.h + .9, DINER.z - DINER.d / 2 - 1.2); scene.add(l); lamps.push({ l, m, power: 16, bad: true }); }
 
   // night sky: a big moon, thin cloud and stars
-  const sky = new T.Mesh(new T.SphereGeometry(150, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform float t;uniform float daylight;varying vec3 d;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-void main(){vec3 e=normalize(d),m=normalize(vec3(.45,.42,-.79));float y=max(e.y,0.),k=dot(e,m);vec3 c=mix(vec3(.034,.074,.09),vec3(.01,.02,.045),smoothstep(0.,.55,y));vec2 q=e.xz/(y+.18);float cl=n(q*1.3+t*.01)*.6+n(q*3.1-t*.014)*.3+n(q*7.)*.1;c+=vec3(.55,.68,.8)*exp(-(1.-k)*38.)*.35;float disc=smoothstep(.9983,.9986,k);vec2 s=(e-m*k).xy*17.;c=mix(c,vec3(.93,.94,.84)*(.75+.25*n(s*2.+4.)),disc);vec2 gp=e.xz/(y+.3)*70.,g=floor(gp);c+=step(.994,h(g))*smoothstep(.22,.05,length(fract(gp)-.5))*1.6*smoothstep(.12,.5,y)*(.35+.3*sin(t*2.+h(g)*50.))*(1.-disc);c=mix(c,vec3(.05,.085,.11)+vec3(.2,.24,.27)*exp(-(1.-k)*9.),smoothstep(.5,.85,cl)*.75*smoothstep(0.02,.25,y));vec3 day=mix(vec3(.57,.70,.76),vec3(.14,.36,.66),smoothstep(0.,.82,y));day=mix(day,vec3(.83,.88,.90),smoothstep(.56,.81,cl)*.58*smoothstep(.02,.25,y));gl_FragColor=vec4(mix(c,day,daylight),1.);
+  const sky = new T.Mesh(new T.SphereGeometry(150, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform float t;uniform float daylight;uniform float overcast;varying vec3 d;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+void main(){vec3 e=normalize(d),m=normalize(vec3(.45,.42,-.79));float y=max(e.y,0.),k=dot(e,m);vec3 c=mix(vec3(.034,.074,.09),vec3(.01,.02,.045),smoothstep(0.,.55,y));vec2 q=e.xz/(y+.18);float cl=n(q*1.3+t*.01)*.6+n(q*3.1-t*.014)*.3+n(q*7.)*.1;c+=vec3(.55,.68,.8)*exp(-(1.-k)*38.)*.35;float disc=smoothstep(.9983,.9986,k);vec2 s=(e-m*k).xy*17.;c=mix(c,vec3(.93,.94,.84)*(.75+.25*n(s*2.+4.)),disc);vec2 gp=e.xz/(y+.3)*70.,g=floor(gp);c+=step(.994,h(g))*smoothstep(.22,.05,length(fract(gp)-.5))*1.6*smoothstep(.12,.5,y)*(.35+.3*sin(t*2.+h(g)*50.))*(1.-disc);c=mix(c,vec3(.05,.085,.11)+vec3(.2,.24,.27)*exp(-(1.-k)*9.),smoothstep(.5,.85,cl)*.75*smoothstep(0.02,.25,y));vec3 day=mix(vec3(.57,.70,.76),vec3(.14,.36,.66),smoothstep(0.,.82,y));day=mix(day,vec3(.83,.88,.90),smoothstep(.56,.81,cl)*.58*smoothstep(.02,.25,y));vec3 cloud=mix(vec3(.29,.33,.33),vec3(.075,.103,.118),smoothstep(0.,.89,y));
+cloud*=.66+.42*cl;
+cloud=mix(cloud,vec3(.090,.118,.132)*(.7+.3*cl),1.-daylight);
+gl_FragColor=vec4(mix(mix(c,day,daylight),cloud,overcast),1.);
 #include <colorspace_fragment>
 }` })); sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
   const ambient = new T.HemisphereLight('#8fb0d6', '#2c3226', 1.9); scene.add(ambient); const moon = new T.DirectionalLight('#a9c4ff', 2.1); moon.castShadow = !low; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 }); moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; scene.add(moon, moon.target);
   const nightFog = new T.Color(FOG), dayFog = new T.Color('#9fb6c4');
   const moonColor = new T.Color('#a9c4ff'), sunColor = new T.Color('#fff0cc');
-  return { boards, roundOnly, beyond, step(t, p, daylight = 0) {
+  const ashFog = new T.Color('#596764'), gloomFog = new T.Color('#202a2e'), coldOvercast = new T.Color('#b0bec0');
+  const clearSkyLight = new T.Color('#8fb0d6'), cloudLight = new T.Color('#a4b4b6');
+  return { boards, roundOnly, beyond, step(t, p, daylight = 0, overcast = false) {
     uniforms.t.value = t;
     uniforms.daylight.value = daylight;
-    ambient.intensity = 1.9 + daylight * .65;
-    moon.color.copy(moonColor).lerp(sunColor, daylight);
-    moon.intensity = 2.1 + daylight * 1.1;
-    scene.fog.color.copy(nightFog).lerp(dayFog, daylight);
-    scene.fog.density = .0165 - daylight * .006; sky.position.set(p.x, 0, p.z); const s = 52 / 1024 * 8, x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s; moon.position.set(x + 27, 32, z - 47); moon.target.position.set(x, 0, z); for (const o of lamps) { const k = o.fire ? .8 + .2 * Math.sin(t * 11 + o.power) * Math.sin(t * 7.3) + .1 * Math.sin(t * 23) : o.bad ? (Math.sin(t * 1.7) + Math.sin(t * 4.1) > -1.1 || Math.sin(t * 47) > .2 ? 1 : .12) : 1; o.l.intensity = o.power * k * (o.fire ? 1 : 1 - daylight * .88); if (o.m) o.m.visible = k > .3 && daylight < .55; } } };
+    uniforms.overcast.value = Number(overcast);
+    ambient.color.copy(overcast ? cloudLight : clearSkyLight);
+    ambient.intensity = overcast ? 1.55 + daylight * .47 : 1.9 + daylight * .65;
+    moon.color.copy(moonColor).lerp(overcast ? coldOvercast : sunColor, daylight);
+    moon.intensity = overcast ? 1.30 + daylight * .36 : 2.1 + daylight * 1.1;
+    scene.fog.color.copy(overcast ? gloomFog : nightFog).lerp(overcast ? ashFog : dayFog, daylight);
+    scene.fog.density = overcast ? .021 - daylight * .003 : .0165 - daylight * .006; sky.position.set(p.x, 0, p.z); const s = 52 / 1024 * 8, x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s; moon.position.set(x + 27, 32, z - 47); moon.target.position.set(x, 0, z); for (const o of lamps) { const k = o.fire ? .8 + .2 * Math.sin(t * 11 + o.power) * Math.sin(t * 7.3) + .1 * Math.sin(t * 23) : o.bad ? (Math.sin(t * 1.7) + Math.sin(t * 4.1) > -1.1 || Math.sin(t * 47) > .2 ? 1 : .12) : 1; o.l.intensity = o.power * k * (o.fire ? 1 : 1 - daylight * .88); if (o.m) o.m.visible = k > .3 && daylight < .55; } } };
 }

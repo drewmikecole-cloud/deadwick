@@ -1,4 +1,5 @@
 // Every sound is made here on the spot; there are no sound files.
+import { buildScore } from './score.js';
 let ac = null, out = null, noise = null, muted = false; try { muted = localStorage.getItem('deadwick.muted') === '1'; } catch { /* no storage */ }
 const now = () => ac.currentTime;
 export function wake() {
@@ -8,6 +9,28 @@ export function wake() {
 export const isMuted = () => muted;
 export function mute(on) { muted = on; try { localStorage.setItem('deadwick.muted', on ? '1' : '0'); } catch { /* no storage */ } if (out) out.gain.setTargetAtTime(on ? 0 : .8, now(), .05); }
 export const rest = (on) => { if (ac) on ? ac.suspend() : ac.resume(); };
+let scoreBuffer = null, scoreVoice = null;
+export function score(enabled) {
+  if (!ac || enabled === Boolean(scoreVoice)) return;
+  const t = now();
+  if (!enabled) {
+    scoreVoice.gain.gain.setTargetAtTime(0, t, .16);
+    scoreVoice.source.stop(t + .85);
+    scoreVoice = null;
+    return;
+  }
+  if (muted || ac.state !== 'running') return;
+  const source = ac.createBufferSource(), gain = ac.createGain();
+  scoreBuffer ??= buildScore(ac);
+  source.buffer = scoreBuffer;
+  source.loop = true;
+  gain.gain.value = 0;
+  source.connect(gain).connect(out);
+  source.onended = () => { source.disconnect(); gain.disconnect(); };
+  gain.gain.setTargetAtTime(.23, t, 1.1);
+  source.start(t);
+  scoreVoice = { source, gain };
+}
 function to(pan) { if (!pan || !ac.createStereoPanner) return out; const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(out); return p; }
 function hiss(len, vol, type, f0, f1, { pan = 0, at = 0, q = .8 } = {}) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = now() + at; s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); s.connect(f).connect(g).connect(to(pan)); s.start(t, Math.random()); s.stop(t + len + .02); }
 function tone(type, f0, f1, len, vol, { pan = 0, at = 0, attack = .003, low = 0 } = {}) { const o = ac.createOscillator(), g = ac.createGain(), t = now() + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), t + len); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0008, t + len); let n = o; if (low) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; n = o.connect(f); } n.connect(g).connect(to(pan)); o.start(t); o.stop(t + len + .02); }
