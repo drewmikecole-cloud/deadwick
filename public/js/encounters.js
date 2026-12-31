@@ -36,6 +36,8 @@ const LOOKS = {
   Clinic: 'a low clinic with a red cross', Gym: 'a gym with a blue canopy',
   Home: 'a house with a porch', Mansion: 'a big old mansion with white columns', Church: 'a church with a steeple', Garage: 'a garage with old tires by the door', Diner: 'a diner with a red and white awning', Office: 'an office block with a mast on the roof', Warehouse: 'a warehouse with a round roof', Factory: 'a factory with two tall chimneys', Hospital: 'the hospital, there is a red cross on the roof',
   School: 'a school with a clock tower', Mall: 'the shopping mall', Arena: 'the sports arena, under the dome', Police: 'a police station, blue and red lamps over the door', 'Gun Store': 'a gun store with bars on the windows', Grocery: 'a grocery with a green awning', Pharmacy: 'a pharmacy with a green cross on it', Clothing: 'a clothes shop with a pink awning', Hardware: 'a hardware store with an orange awning', Electronics: 'a phone shop with a blue awning', Apartment: 'a block of flats with balconies', Motel: 'a motel with a tall sign',
+  Aquarium: 'an aquarium with a blue front', Zoo: 'a keeper pavilion inside the zoo', Hotel: 'a tall hotel near the boardwalk',
+  Gym: 'a gym with a blue canopy', Clinic: 'a clinic with a first aid sign',
   Yacht: 'a huge white yacht on the bed of a dry lake', Prison: 'the prison, behind the high walls and watchtowers', Barn: 'a red barn on a farm',
 };
 const WAYS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];

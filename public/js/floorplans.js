@@ -8,7 +8,7 @@ export const FLOORS = {
   camp: [full(.4, 'commonroom'), hall(.6, ['workshop', 'storage'], ['bunkroom', 'sickbay'])],
   garage: [full(.45, 'motorhall'), hall(.55, ['workshop', 'storage'], ['kitchen', 'bunkroom'])],
   pier: [full(.38, 'lobby'), hall(.62, ['bunkroom', 'kitchen'], ['workshop', 'firstaid'])],
-  clubhouse: [full(.36, 'lounge'), hall(.64, ['dining', 'storage'], ['lockerhall', 'sickbay'], 1.8)],
+  clubhouse: [full(.36, 'lounge'), hall(.64, ['dining', 'storage'], ['lockers', 'sickbay'], 1.8)],
   // homes
   'old-home-0': [strip(.5, 'living', { open: 'L', right: ['kitchen'] }), hall(.5, ['bedroom'], ['bathroom'])],
   'old-home-1': [strip(.5, 'dining', { open: 'R', left: ['kitchen'] }), hall(.5, ['bedroom'], ['study'])],
@@ -110,7 +110,7 @@ export const FLOORS = {
   'harbor-diner': [full(.56, 'booths'), hall(.44, ['dinerkitchen'], ['storage'], 1.6)],
   'coral-hotel': [hall(.26, ['reception'], ['bar'], 2.6, 'lobby'), hall(.37, ['motelroom', 'motelroom'], ['motelroom', 'motelroom'], 2.2), hall(.37, ['lounge'], ['laundry', 'firstaid'], 2.2)],
   'driftwood-motel': [full(.32, 'motellobby'), hall(.68, ['motelroom', 'motelroom'], ['motelroom', 'laundry'], 1.8)],
-  aquarium: [full(.22, 'lobby'), hall(.52, ['exhibit'], ['exhibit'], 8, 'atrium'), hall(.26, ['controlroom', 'office'], ['concession', 'firstaid'], 2.8)],
+  aquarium: [full(.69, 'aquatanks'), hall(.31, ['controlroom', 'office'], ['concession', 'firstaid'], 2.8)],
   'zoo-pavilion': [full(.32, 'reception'), hall(.68, ['sciencelab', 'storage'], ['firstaid', 'office'], 2.4)],
   'zoo-gift': [full(.48, 'fashionfloor'), hall(.52, ['concession', 'office'], ['storage', 'breakroom'], 2.1)],
   'west-grocery': [full(.56, 'groceryfloor'), hall(.44, ['pantry', 'coldstore'], ['office'], 2.2)],

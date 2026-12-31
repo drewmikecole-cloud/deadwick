@@ -60,7 +60,7 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
     ${living >= beds ? '<small>Your group is full. Upgrade the base for more members, or build a bed in building mode.</small>' : ''}
   ` : campaign ? '<p>Follow a shelter marker and clear its rooms before claiming your first base. Your first task at camp is to fix the radio.</p>' : '<p>Follow a shelter marker and claim it to unlock upgrades and recruitment.</p>';
   if (campaign) $('base').insertAdjacentHTML('beforeend', `<p><small>Base capacity · ${SHELTERS.map(({ beds }, index) => `Level ${index + 1}: ${beds}`).join(' · ')}</small></p>`);
-  const locations = [...(base ? [base] : campaign ? SAFEHOUSES : BASES), ...(campaign ? gathering : CACHES.filter((cache) => !looted.has(cache.id))), ...buildings.filter((site) => site !== base)];
+  const locations = [...(campaign ? [...SAFEHOUSES, ...(base && !SAFEHOUSES.includes(base) ? [base] : [])] : base ? [base] : BASES), ...(campaign ? gathering : CACHES.filter((cache) => !looted.has(cache.id))), ...buildings.filter((site) => site !== base)];
   if (campaign) locations.sort((a, b) => Number(claims.has(b.id)) - Number(claims.has(a.id)) || distanceTo(position, a) - distanceTo(position, b));
   $('locations').innerHTML = locations.map((place) => {
     const d = Math.round(distanceTo(position, place));

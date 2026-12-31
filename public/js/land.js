@@ -2,7 +2,8 @@
 import * as T from '../vendor/three.module.js';
 import { Kit, canvasTex } from './kit.js';
 import { townPaint } from './town.js';
-import { BOATS, DOCKS, FARMS, FARM_LANE, HARVEST, HAY, LAKE, PASS, PONDS, PRISON, PRISON_BUS, YACHT, bankAt, bowAt, depth, fenceOf, rise } from './valley.js';
+import { coastalLand } from './coast.js';
+import { BEACH, BOATS, DOCKS, FARMS, FARM_LANE, HARVEST, HAY, LAKE, PASS, PONDS, PRISON, PRISON_BUS, YACHT, bankAt, bowAt, depth, fenceOf, rise } from './valley.js';
 
 const PI = Math.PI, hash = (n) => { const s = Math.sin(n * 78.233) * 43758.5453; return s - Math.floor(s); };
 /** The same paint, but seen from much further away: for things that stand out above the town. */
@@ -199,11 +200,12 @@ function farms(group) {
 /** Adds it all to a group. Returns what has to be done every frame. */
 export function buildLand(group) {
   const ground = new Kit();
-  ground.box('#3c4a2a', 860, .02, 860, 0, -.045, 0);
+  ground.box('#3c4a2a', 860, .02, BEACH.zWater + 430, 0, -.045, (BEACH.zWater - 430) / 2);
   for (let i = 0; i < PASS.points.length - 1; i++) { const [ax, az] = PASS.points[i], [bx, bz] = PASS.points[i + 1], long = Math.hypot(bx - ax, bz - az); ground.box('#6b6048', 5.4, .016, long + 3, (ax + bx) / 2, -.02 + i * .002, (az + bz) / 2, { ry: Math.atan2(bx - ax, bz - az) }); }
   ground.add('#6b6048', new T.CircleGeometry(12, 28).rotateX(-PI / 2), PASS.clearing.x, -.004, PASS.clearing.z);
   for (let i = 0; i < 60; i++) { const [ax, az] = PASS.points[i % 4], [bx, bz] = PASS.points[i % 4 + 1], t = hash(i + 3), s = i % 2 ? 1 : -1, off = 4.4 + hash(i) * 1.6, long = Math.hypot(bx - ax, bz - az); ground.ball(i % 3 ? '#6f6a62' : '#847c6f', .18 + hash(i + 8) * .4, ax + (bx - ax) * t - (bz - az) / long * off * s, .08, az + (bz - az) * t + (bx - ax) / long * off * s, [1, .7, 1.2], 6); }
   put(ground, group, landmarkPaint);
   mountains(group); lake(group); prison(group);
-  return farms(group);
+  const moveFarms = farms(group), moveCoast = coastalLand(group);
+  return (me, time) => { moveFarms(me, time); moveCoast(me, time); };
 }

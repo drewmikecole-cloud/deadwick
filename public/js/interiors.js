@@ -1,3 +1,4 @@
+import { AQUARIUM_TANK } from './valley.js';
 // The inside of every building: its rooms, what furniture stands in them and what can be found in it.
 // No drawing in here. A building always gets the same rooms; what is hidden in them differs from save to save.
 import { GOODS, clear, roll } from './rules.js';
@@ -61,6 +62,8 @@ Object.assign(ROOMS, {
   hardwarefloor: { name: 'Shop floor', floor: '#7d7566', wall: '#a08a5e', along: ['till', 'toolbench', 'hardware', 'hardware'], fill: 'hardware' }, lumber: { name: 'Lumber store', floor: '#7a6a50', wall: '#8f7a54', along: ['pallet', 'crate'], middle: 'crate' }, gadgetfloor: { name: 'Shop floor', floor: '#6d757f', wall: '#7f93a8', along: ['gadgets', 'till', 'tv'], fill: 'gadgets' }, repair: { name: 'Repair desk', floor: '#66686a', wall: '#7c8790', along: ['toolbench', 'desk', 'shelf'] },
   studio: { name: 'Studio flat', floor: '#84684c', wall: '#a08a72', along: ['single', 'sofa', 'fridge', 'stove'] }, mailhall: { name: 'Entrance', floor: '#a39a86', wall: '#a08c70', along: ['mail', 'bench', 'plants'], tile: true }, motellobby: { name: 'Motel lobby', floor: '#8f6a50', wall: '#b88f64', along: ['reception', 'vending', 'sofa'] }, motelroom: { name: 'Motel room', floor: '#7d5a58', wall: '#a8846c', along: ['bed', 'dresser', 'tv'] },
   saloon: { name: 'Grand saloon', floor: '#5c3c2c', wall: '#d8d2c2', along: [], tall: true }, stateroom: { name: 'Stateroom', floor: '#4f3f5a', wall: '#cfc0a0', along: ['bed', 'wardrobe', 'sofa'], middle: 'dresser' }, stalls: { name: 'Stalls', floor: '#7d6a48', wall: '#8a5a44', along: [], fill: 'trough', tall: true, straw: true }, hayloft: { name: 'Hay barn', floor: '#8b7648', wall: '#8a5a44', along: [], fill: 'hay', tall: true, straw: true }, feedroom: { name: 'Feed room', floor: '#77694c', wall: '#8b6a4c', along: ['drum', 'shelf', 'drum', 'crate'] },
+  aquatanks: { name: 'Whale and reef galleries', floor: '#293b40', wall: '#21373d', along: [], tall: true, tile: true },
+  bar: { name: 'Hotel bar', floor: '#594941', wall: '#786757', along: ['bar', 'bench', 'bar'], middle: 'longtable' },
   exhibit: { name: 'Exhibit hall', floor: '#283d46', wall: '#1f3640', along: ['bench', 'plants', 'bench'], tall: true, tile: true },
 });
 Object.assign(ROOMS.booths, { along: ['booth', 'booth', 'booth', 'counter'], middle: undefined, fill: 'booth', tile: true });
@@ -103,7 +106,9 @@ export function layout(place) {
   for (const room of rooms) furnish(room, { west, east, cx, door, homely: ['Home', 'Mansion', 'Apartment', 'Motel', 'Yacht'].includes(type) || !!place.entry }, pieces, keep, racks);
   settle({ id, w, d, cx, cz, front, door, west, east, rooms, walls, doors, pieces });
   pieces.forEach((piece, i) => { piece.id = `${id}-${i}`; });
-  const boxes = pieces.filter(({ type: t }) => t !== 'board').map(boxOf), result = { rooms, walls, doors, pieces, boxes, racks, ...freeSpots({ cx, cz, w, d, front, door, west, east, rooms, doors, walls, boxes, table: place.table }) };
+  const boxes = pieces.filter(({ type: t }) => t !== 'board').map(boxOf);
+  if (id === 'aquarium') for (const { x, z, w, d, h } of Object.values(AQUARIUM_TANK)) boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h });
+  const result = { rooms, walls, doors, pieces, boxes, racks, ...freeSpots({ cx, cz, w, d, front, door, west, east, rooms, doors, walls, boxes, table: place.table }) };
   made.set(id, result);
   return result;
 }

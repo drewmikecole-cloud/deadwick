@@ -149,6 +149,18 @@ function buildSafehouse(place, parent) {
   const front = cz + door * d / 2;
   kit.box(wall, 2.6, h - 2.7, .32, cx, (h + 2.7) / 2, front, { pat: 2 }).box('#343931', 3.05, .2, .9, cx, 2.72, front + door * .3);
   kit.box('#484644', w + .56, .26, d + .56, cx, h, cz);
+  if (place.id === 'pier') {
+    kit.box('#d2d4bb', w + .06, .19, d + .06, cx, 3.37, cz);
+    kit.box('#48665a', 3.9, .18, 1.8, cx, 2.93, front + door * .81);
+    for (const side of [-1, 1]) kit.rod('#c4c3a7', .08, .08, 2.85, cx + side * 1.87, 1.43, front + door * 1.56, 8);
+  }
+  if (place.id === 'clubhouse') {
+    for (const side of [-1, 1]) {
+      kit.box('#526554', w * .56, .14, d + 1.15, cx + side * w * .26, h + .72, cz, { rz: -side * .13 });
+      kit.box('#797059', w * .55, .13, 2.4, cx + side * w * .26, 2.83, front + door * 1.08);
+      kit.box('#c6b18d', .17, 2.71, .17, cx + side * 4.9, 1.36, front + door * 2.08);
+    }
+  }
   for (const side of [-1, 1]) for (const face of [-1, 1]) {
     // boards on both faces of the wall, so the windows read as shut from inside too
     const x = cx + side * w * .32, z = front + face * .175;

@@ -1,5 +1,5 @@
 // The land around Hope City: mountains, the dry lake, the prison grounds, farms, beach, pier, golf course, zoo and aquarium. Shapes and places only, no drawing.
-export const VALLEY_HALF = 370;
+export const VALLEY_HALF = 402;
 export const PONDS = [
   { id: 'millpond', name: 'Millpond', x: -224, z: 63, rx: 19, rz: 13 },
   { id: 'reedwater', name: 'Reedwater Pond', x: 216, z: 89, rx: 18, rz: 12 },
@@ -7,7 +7,7 @@ export const PONDS = [
   { id: 'golf-hazard', name: 'Clubhouse Hazard', x: -306, z: 124, rx: 16, rz: 10 },
 ];
 // Southern Hope City Beach, Oceanfront & Pier
-export const BEACH = { zSand: 298, zWater: 332, x0: -338, x1: 338 };
+export const BEACH = { zSand: 298, zWater: 332, x0: -397, x1: 397 };
 export const PIER = { x: 30, z0: 296, z1: 356, w: 18 };
 import { TOWN_SIGNS } from './town-signs.js';
 
@@ -47,8 +47,8 @@ export const ZOO = {
   ],
 };
 export const AQUARIUM_TANK = {
-  whale: { x: 56, z: 277, w: 14, d: 8, h: 4.5 },
-  side: { x: 44, z: 275, w: 6, d: 10, h: 3.2 },
+  whale: { x: 62, z: 273, w: 15, d: 10, h: 4.1 },
+  side: { x: 38, z: 273, w: 6, d: 10, h: 3.2 },
 };
 // Rectangles shared by the world and the paper map: x, z, width, depth.
 export const OUTER_ROADS = [
@@ -67,14 +67,18 @@ export const OUTER_ROADS = [
   [93, 166, 8, 132], [54, 194, 78, 8], [145, 228, 110, 8],
   [212, 171, 8, 114],
   // Expanded Hope City ring roads & coastal boardwalk
-  [0, 294, 650, 10], // Coastal Beach Boardwalk
+  [0, 294, 734, 10], // Coastal Beach Boardwalk
   [-278, 34, 8, 530], // Westgate / Golf Course Avenue
   [278, 50, 8, 500], // Zoo / Eastside Avenue
   [-244, 46, 76, 8], // Mill Creek -> Westgate
   [-248, 194, 68, 8], // Cedar -> Golf
   [254, 0, 56, 8], // Reedwater -> Zoo
   [256, 228, 52, 8], // Reedwater -> Eastside
-  [30, 304, 8, 20], // Boardwalk -> Pier Base
+  [30, 304, 8, 20],
+  [94, 276, 7, 36], [278, 288, 8, 15], [-278, 298, 8, 12],
+  [283, -30, 16, 7], [-291, 7, 28, 6],
+  [-325, 281, 90, 6], [-369, 287, 6, 16],
+  [323, 283, 90, 6], [367, 289, 6, 15], // Boardwalk -> Pier Base
 ];
 export const LAKE = { x: 0, z: 150, rx: 88, rz: 34, bank: 6, high: 2.6 };
 /** The way up through the northern mountains, and the clearing at the end of it. */
@@ -172,15 +176,20 @@ export function valleySolids() {
   }
   // Ocean water wall along south beach (leaving Harbor Pier walkway open!)
   const pLeft = PIER.x - PIER.w / 2, pRight = PIER.x + PIER.w / 2;
-  add((BEACH.x0 + pLeft) / 2, BEACH.zWater + 22, pLeft - BEACH.x0, 44, 2);
-  add((pRight + BEACH.x1) / 2, BEACH.zWater + 22, BEACH.x1 - pRight, 44, 2);
-  add(PIER.x, PIER.z1 + 4, PIER.w + 2, 4, 2); // end of pier rail
+  const ocean = VALLEY_HALF - BEACH.zWater;
+  add((-VALLEY_HALF + pLeft) / 2, BEACH.zWater + ocean / 2, pLeft + VALLEY_HALF, ocean, 4);
+  add((pRight + VALLEY_HALF) / 2, BEACH.zWater + ocean / 2, VALLEY_HALF - pRight, ocean, 4);
+  add(PIER.x, (PIER.z1 + VALLEY_HALF) / 2, PIER.w + 2, VALLEY_HALF - PIER.z1, 4);
   // Pier side rails
   for (const s of [-1, 1]) add(PIER.x + s * (PIER.w / 2 + .2), (PIER.z0 + PIER.z1) / 2, .4, PIER.z1 - PIER.z0, 1.3);
   // Zoo Gorilla Enclosure moat/glass wall (keeps player & zombies safely outside looking in!)
   const gz = ZOO.gorilla;
   for (const s of [-1, 1]) add(gz.x, gz.z + s * gz.d / 2, gz.w, .6, 2.4);
   for (const s of [-1, 1]) add(gz.x + s * gz.w / 2, gz.z, .6, gz.d, 2.4);
+  for (const { x, z, w, d } of ZOO.pens) for (const s of [-1, 1]) {
+    add(x, z + s * d / 2, w, .5, 2.4);
+    add(x + s * w / 2, z, .5, d, 2.4);
+  }
   // Zoo outer perimeter fences with open entrance gate on the west side
   add((ZOO.x0 + ZOO.x1) / 2, ZOO.z0, ZOO.x1 - ZOO.x0, .5, 2.6);
   add((ZOO.x0 + ZOO.x1) / 2, ZOO.z1, ZOO.x1 - ZOO.x0, .5, 2.6);

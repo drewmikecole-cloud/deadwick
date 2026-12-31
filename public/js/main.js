@@ -1,7 +1,7 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
 import { GUNS, KINDS, clear, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, relationOf, RELATIONS, firstImpression, MEET, HUMANS, CLAIM_LIMITS, claimRequirements, SCRAP_ITEMS, MATERIALS, RIFLES, CRAFT_RECIPES, GATHER, canCraft, newMaterials, SQUAD, MELEE, LONG_ARMS, GOODS, DAY_SECONDS, armorOf, givesText, roll, gunAt, noteOf, safeCode } from './rules.js';
-import { solids as townSolids, SHOPS, SPAWNS, BASES, SAFEHOUSES, doorways, CACHES, BUILDINGS, DISTRICT_SPAWNS, insideBuilding, ARRIVAL_SALVAGE, STICK_PILES, GATHER_TREES, worktablePosition, campSpots, FOUNDER_SPOTS, GUN_SPOTS, SAFES, STRANGERS, CONTAINERS, LITTER, HARVEST, VEHICLES, lockerPosition, radioPosition } from './plan.js';
+import { solids as townSolids, SHOPS, SPAWNS, BASES, SAFEHOUSES, doorways, CACHES, BUILDINGS, DISTRICT_SPAWNS, coastalSite, insideBuilding, ARRIVAL_SALVAGE, STICK_PILES, GATHER_TREES, worktablePosition, campSpots, FOUNDER_SPOTS, GUN_SPOTS, SAFES, STRANGERS, CONTAINERS, LITTER, HARVEST, VEHICLES, lockerPosition, radioPosition } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
@@ -100,6 +100,7 @@ function travelTogether(dt, people) {
 }
 let elapsed = 0, clock = worldClock(0), leader = null;
 let campaignSlot = null, intro = null, introTime = 0, encounter = 0, autosave = 0, retirement = null;
+let relocation = null;
 let claims = new Set(), infestations = new Set(), activated = new Set(), swept = new Set();
 let materials = newMaterials(), gathered = {}, felled = new Set();
 let builds = [], building = null, built = 0, planned = null, buildBoxes = [], rawField = null, poundAt = 0; // what the community has put up; what is being placed right now
@@ -133,7 +134,8 @@ let lockerAt = null;
 const lockerSpot = () => { if (lockerAt?.base !== base) lockerAt = { base, spot: lockerPosition(base) }; return lockerAt.spot; };
 const atTable = () => campaignSlot !== null && distanceTo(me, table()) <= GATHER.benchRange;
 const ammoNeeded = () => Object.entries(me.own).some(([gun, ammo]) => !GUNS[gun].melee && (ammo.clip < GUNS[gun].clip || ammo.spare < GUNS[gun].spare));
-const beds = () => SHELTERS[level].beds + Math.min(BUILD.moreBeds, builds.filter(({ type }) => type === 'bed').length);
+const atCurrentBase = (piece) => base && Math.hypot(piece.x - base.cx, piece.z - base.cz) <= buildRadius(base);
+const beds = () => SHELTERS[level].beds + Math.min(BUILD.moreBeds, builds.filter((piece) => piece.type === 'bed' && atCurrentBase(piece)).length);
 const lying = () => [...LITTER, ...HARVEST].filter(({ id }) => (gathered[id] ?? 0) < clock.day);
 const readyGathering = () => [ARRIVAL_SALVAGE, ...STICK_PILES].filter(({ id }) => (gathered[id] ?? 0) < clock.day);
 function gatheringLocations() {
@@ -867,7 +869,7 @@ function drawStrangers(visible) {
 
 // ---- people in trouble: met in the street, or heard over the radio in your base
 const inTrouble = () => npcs.filter(({ call, gone }) => call && !gone);
-const hasRadio = () => !!base && (radioFixed || builds.some(({ type }) => type === 'radio'));
+const hasRadio = () => !!base && (radioFixed || builds.some((piece) => piece.type === 'radio' && atCurrentBase(piece)));
 /** Whoever you have heard from, as places to go to. Only a map can tell you where that is. */
 const callPlaces = () => materials.map ? inTrouble().filter(({ call }) => call.heard && !call.helped).map(({ id, name, x, z }) => ({ id, name: `${name} needs help`, kind: 'Call for help', x, z })) : [];
 const forgetCall = (npc) => { if (tracked?.id === npc.id) tracked = base ?? firstShelter(); for (const z of horde.list) if (z.call === npc.id) z.call = null; };
@@ -1387,7 +1389,7 @@ function snapshot() {
     roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own, x, z, yaw: me.yaw } : member),
     cars: cars.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, fuel: car.fuel, health: car.health, trunk: car.trunk, known: car.known })), locker, leftovers,
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
-    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, relationships, forcedDoors,
+    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, coastalExpansion: true, relationships, forcedDoors,
     materials, gathered, felled: [...felled], seed, found: [...found], obituaries, npcs, builds, built, nextMeeting, nextCall, callCount, remains: remains.map((one) => one.state === 'carried' ? { ...one, state: 'body', x: me.x, z: me.z } : one),
     radioFixed, gates, doorPositions, sieges, packs, demand, nextTribute, nextSiege: Number.isFinite(nextSiege) ? nextSiege : null, nextPack: Object.fromEntries(Object.entries(nextPack).map(([kind, at]) => [kind, Number.isFinite(at) ? at : null])),
     siege: siege && { phase: siege.phase, until: siege.until, left: siege.left, size: siege.size, before: siege.before, inside: siege.inside },
@@ -1431,7 +1433,7 @@ function restore(data) {
   ({ nextMeeting = elapsed + RESCUE.first, nextCall = elapsed + RESCUE.callFirst, callCount = 0 } = data);
   secureBase();
   claims = new Set(data.claims ?? (base ? [base.id] : []));
-  infestations = new Set([...(data.infestations ?? infestations), ...(!data.expandedValley && !testing() ? BUILDINGS.filter(outerSite).map(({ id }) => id) : [])]);
+  infestations = new Set([...(data.infestations ?? infestations), ...(!testing() ? BUILDINGS.filter((site) => !claims.has(site.id) && (!data.expandedValley && outerSite(site) || !data.coastalExpansion && coastalSite(site))).map(({ id }) => id) : [])]);
   activated = new Set(data.activated ?? []);
   swept = new Set(data.swept ?? []);
   const fresh = newMaterials();
@@ -1892,7 +1894,7 @@ function begin(crew) {
   cars = VEHICLES.map((car) => ({ ...car, health: 0, fuel: 0, trunk: [], known: false }));
   doorPositions = {};
   packs = []; packCount = 0; siege = null; sieges = 0; gates = []; radioFixed = false; nextSiege = Infinity; for (const kind of Object.keys(PACKS)) nextPack[kind] = between(PACKS[kind].first);
-  base = null; builds = []; built = 0; stopBuilding(); nextMeeting = RESCUE.first; nextCall = RESCUE.callFirst; callCount = 0; noteUntil = 0; remains = []; digging = null;
+  base = null; relocation = null; builds = []; built = 0; stopBuilding(); nextMeeting = RESCUE.first; nextCall = RESCUE.callFirst; callCount = 0; noteUntil = 0; remains = []; digging = null;
   found = new Set();
   setTerrain(campaignSlot !== null);
   for (const model of companions.values()) model.dispose();
@@ -2198,8 +2200,9 @@ function buy(s) {
 const fill = () => { for (const [k, a] of Object.entries(me.own)) { a.spare = GUNS[k].spare; a.clip = GUNS[k].clip; } };
 
 const sweepRooms = (site) => roomFloor(site).filter(({ spots }) => spots.length);
+const coastalShelter = ({ id }) => id === 'pier' || id === 'clubhouse';
 const needsSweep = (site) => !claims.has(site.id) && !occupying(site) &&
-  (infestations.has(site.id) || !base && !swept.has(site.id) && !testing());
+  (infestations.has(site.id) || (!base || coastalShelter(site)) && !swept.has(site.id) && !testing());
 function infectedRooms(site) {
   if (!needsSweep(site)) return '';
   const rooms = sweepRooms(site).length;
@@ -2325,7 +2328,9 @@ function interact(use) {
   saved = null;
   const campaign = campaignSlot !== null;
   const cache = !campaign && availableCaches().find((place) => distanceTo(me, place) < COMMUNITY.cacheRange);
-  const site = !base && bases().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
+  const site = bases().find((place) => (!base || campaign && coastalShelter(place) && place !== base) &&
+    distanceTo(me, place) < COMMUNITY.claimRange);
+  if (relocation !== site) relocation = null;
   const interior = buildings().find((building) => insideBuilding(building, me));
   const indoors = interior ?? (campaign && SAFEHOUSES.find((building) => insideBuilding(building, me)));
   const home = base && (inBase(me) || distanceTo(me, base) < COMMUNITY.claimRange);
@@ -2505,10 +2510,15 @@ function interact(use) {
     // Walls decide in Community Mode: whatever is still outside will stay there.
     const threatens = (being) => being.health > 0 && (campaign ? insideBuilding(site, being) : distanceTo(site, being) < COMMUNITY.claimThreatRange);
     const sweep = campaign && infectedRooms(site);
-    blocked = !!sweep || horde.list.some(threatens) || factions.people.some((person) => factionStanding(person.group.trust) === 'Hostile' && threatens(person));
-    prompt = sweep || (blocked ? campaign ? 'Clear the building to claim this shelter' : 'Clear nearby threats to claim this shelter' : `Claim ${site.name} as base`);
-    action = 'Claim';
+    const moving = campaign && !!base, underAttack = moving && (siege || demand);
+    blocked = !!sweep || !!underAttack || horde.list.some(threatens) || factions.people.some((person) => factionStanding(person.group.trust) === 'Hostile' && threatens(person));
+    prompt = sweep || (underAttack ? 'Resolve the attack on your current base first' :
+      blocked ? campaign ? 'Clear the building to claim this shelter' : 'Clear nearby threats to claim this shelter' :
+      moving ? relocation === site ? 'Confirm move ? Supplies travel, structures stay' : `Move base to ${site.name}` : `Claim ${site.name} as base`);
+    action = moving ? 'Move base' : 'Claim';
     if (use && !blocked) {
+      if (moving && relocation !== site) { relocation = site; interact(false); return; }
+      if (moving) { claims.delete(base.id); relocation = null; gates = []; radioFixed = false; }
       base = site;
       if (campaign) { claims.add(site.id); secureBase(); settleIn(); }
       tracked = campaign ? base : nearest(availableCaches()) ?? base; if (campaign) startRadioTask();

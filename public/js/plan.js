@@ -70,6 +70,8 @@ const safehouse = (id, name, wall, cx, cz, w, d, door, table) => ({
 export const SAFEHOUSES = [
   safehouse('camp', 'Crossroads Camp', '#7b6b52', -12, -15, 11, 15, 1, { x: -15.3, z: -15.7 }),
   safehouse('garage', 'Motor Pool', '#5f706f', -15, 16, 11, 14, -1, { x: -18.3, z: 17 }),
+  safehouse('pier', 'Harbor Pier Base', '#69918c', 30, 346, 14, 15, -1, { x: 26.8, z: 345 }),
+  safehouse('clubhouse', 'Iron Pines Clubhouse', '#887763', -304, -5, 21, 16, 1, { x: -310, z: -5 }),
 ];
 /** Where the other founders stand when a campaign starts: just ahead of you, in view. */
 export const FOUNDER_SPOTS = [[1, 5.9], [4.9, 6.4]];
@@ -113,6 +115,7 @@ const TYPES = {
   Mall: ['#a08b70', 8, 5, 3, 9],
   Arena: ['#63777a', 8, 5, 3, 9],
   Gym: ['#79908d', 5, 4, 2, 5],
+  Zoo: ['#65734a', 5, 4, 2, 5], Aquarium: ['#456777', 6, 6, 2, 7], Hotel: ['#b4a68b', 5, 5, 2, 6],
   Police: ['#5d6f84', 5, 4, 2, 6],
   'Gun Store': ['#80694a', 4, 3, 1, 4],
   Grocery: ['#7f8f62', 4, 3, 1, 4], Pharmacy: ['#8fa79b', 4, 3, 1, 4], Clothing: ['#a07a86', 3, 3, 1, 4], Hardware: ['#a17a46', 4, 3, 1, 4], Electronics: ['#5f7894', 4, 3, 1, 4], Apartment: ['#96705c', 3, 3, 1, 4], Motel: ['#b0895f', 3, 3, 1, 4],
@@ -204,8 +207,24 @@ export const BUILDINGS = [
   site('east-stadium', 'Alder Creek Fieldhouse', 'Arena', 240, 213, 40, 30, 11, -1, 'Reedwater'),
   site('east-store', 'Alder Creek Outfitters', 'Clothing', 240, 169, 22, 17, 6, -1, 'Reedwater'),
   site('south-store', 'Southpoint Electronics', 'Electronics', 7, 245, 17, 13, 5, -1, 'Southpoint'),
+  site('aquarium', 'Hope City Aquarium', 'Aquarium', 52, 270, 44, 32, 8, 1, 'Harbor'),
+  site('zoo-pavilion', 'Hope City Zoo Keeper Pavilion', 'Zoo', 319, 15, 24, 14, 5, -1, 'Eastside Zoo'),
+  site('zoo-gift', 'Eastside Zoo Gift Shop', 'Clothing', 264, -52, 18, 14, 5, 1, 'Eastside Zoo'),
+  site('oceanview-hotel', 'Oceanview Hotel', 'Hotel', -92, 314, 31, 22, 8.5, -1, 'Hope City Beach'),
+  site('tidepool-motel', 'Tidepool Motel', 'Motel', -144, 313, 26, 18, 5.8, -1, 'Hope City Beach'),
+  site('driftwood-motel', 'Driftwood Motel', 'Motel', 189, 313, 27, 16, 5.8, -1, 'Hope City Beach'),
+  site('coral-hotel', 'Coral Bay Hotel', 'Hotel', 246, 314, 32, 20, 8.7, -1, 'Hope City Beach'),
+  site('harbor-diner', 'Breakwater Diner', 'Diner', -23, 311, 22, 15, 5.5, -1, 'Harbor'),
+  site('harbor-gym', 'Harbor Fitness', 'Gym', 130, 276, 26, 22, 6, 1, 'Harbor'),
+  site('coast-grocery', 'Beachside Grocery', 'Grocery', 167, 278, 26, 19, 5.6, 1, 'Hope City Beach'),
+  site('west-grocery', 'Westgate Fresh Market', 'Grocery', -328, 270, 27, 17, 6, 1, 'Westgate'),
+  site('west-gym', 'Westgate Recreation Center', 'Gym', -307, 307, 24, 18, 6.8, -1, 'Westgate'),
+  site('east-grocery', 'Eastside Grocery', 'Grocery', 313, 270, 26, 18, 6, 1, 'Eastside'),
+  site('east-clinic', 'Eastside Clinic', 'Clinic', 361, 269, 23, 20, 6, 1, 'Eastside'),
+  site('east-office', 'Eastside Harbor Offices', 'Office', 341, 309, 23, 20, 7, -1, 'Eastside'),
 ];
-export const outerSite = (site) => ['Mill Creek', 'Reedwater', 'Cedar Flats', 'Southpoint'].includes(site.quarter) || /-(bracken|alder)$/.test(site.id);
+export const coastalSite = ({ quarter }) => ['Hope City Beach', 'Harbor', 'Eastside Zoo', 'Westgate', 'Eastside'].includes(quarter);
+export const outerSite = (site) => coastalSite(site) || ['Mill Creek', 'Reedwater', 'Cedar Flats', 'Southpoint'].includes(site.quarter) || /-(bracken|alder)$/.test(site.id);
 /** Guns on show: three to a police station or gun store, along the side walls. */
 export const RACKS = BUILDINGS.filter(({ type }) => ['Police', 'Gun Store'].includes(type)).flatMap((place) => layout(place).racks.slice(0, 3).map(({ side, x, z }, i) => ({
   id: `rack-${place.id}-${i}`, kind: 'rack', name: place.type === 'Police' ? 'weapon locker' : 'display rack', site: place.id, side, reach: 2.1,
@@ -225,7 +244,7 @@ export const GLOVE_BOXES = VEHICLES.map(({ x, z }, index) => ({ id: `glove-${ind
 export const GUN_SPOTS = [...RACKS, ...CORPSES, ...GLOVE_BOXES];
 export const DISTRICT_SPAWNS = [...SPAWNS, ...[-99, -38, 0, 38, 99].flatMap((n) => [[n, -101], [n, 101], [-101, n], [101, n]]), [37, -49], [36, 43], [-39, -35], [-40, 46], [0, -58], [0, 65],
   [-60, 140], [-20, 172], [30, 130], [70, 150], [0, 106], [-130, 5], [-170, 28], [-138, -30], [-112, 20], [-112, -24], [-110, 80], [-110, -100], [124, -20], [180, -66], [152, -40], [120, 40], [186, 60], [152, 65], [116, 120], [184, 122], [150, 150], [118, 180], [0, -118], [-25, -145], [10, -166], [50, -152],
-  [-210, -20], [-204, 52], [-210, 127], [-204, 171], [-193, 224], [-128, 230], [-42, 199], [15, 220], [78, 223], [215, 234], [210, 146], [237, 106], [214, 42], [205, -46], [215, -70]].filter(([x, z]) => !SAFEHOUSES.some((place) => insideBuilding(place, { x, z })));
+  [-210, -20], [-204, 52], [-210, 127], [-204, 171], [-193, 224], [-128, 230], [-42, 199], [15, 220], [78, 223], [215, 234], [210, 146], [237, 106], [214, 42], [205, -46], [215, -70], [283, -29], [278, 18], [-278, 20], [-274, 127], [-266, 279], [-112, 293], [0, 298], [114, 294], [272, 294], [364, 290]].filter(([x, z]) => !SAFEHOUSES.some((place) => insideBuilding(place, { x, z })));
 export function insideBuilding(place, point) { return Math.abs(point.x - place.cx) < place.w / 2 && Math.abs(point.z - place.cz) < place.d / 2; }
 const doorWidth = ({ w }) => w >= 25 ? 4 : 2.6;
 /** The openings of a building, as the solid boxes that shut them. A shelter has one, other buildings one at each end. */

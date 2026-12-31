@@ -33,14 +33,14 @@ function drawLandmarks(g, k, atX, atZ) {
 }
 
 import { BUILDINGS, DISTRICT_HALF, SAFEHOUSES, TOWN_HALF } from './plan.js';
-import { CRAGS, FARMS, FARM_LANE, LAKE, OUTER_ROADS, PASS, PONDS, PRISON, YACHT, depth } from './valley.js';
+import { BEACH, PIER, GOLF_COURSE, ZOO, CRAGS, FARMS, FARM_LANE, LAKE, OUTER_ROADS, PASS, PONDS, PRISON, YACHT, depth } from './valley.js';
 import { RELATIONS } from './rules.js';
 
 const TONES = { Home: '#8b7a5c', Mansion: '#8b7a5c', Apartment: '#8b7a5c', Motel: '#8b7a5c', Yacht: '#f3f0e4', Prison: '#85806f' }; // plain, so that only held ground has a color
 let rocks = null;
 /** Squares of mountain, darker the deeper in: worked out once. */
 const rock = () => { if (rocks) return rocks; rocks = []; for (let z = -DISTRICT_HALF; z < DISTRICT_HALF; z += 4) for (let x = -DISTRICT_HALF; x < DISTRICT_HALF; x += 4) { const d = depth(x + 2, z + 2); if (d > .5) rocks.push([x, z, d < 5 ? '#a08f6c' : d < 12 ? '#8f7e5e' : d < 24 ? '#7e6e52' : '#6e5f47']); } return rocks; };
-const BIG = ['Yacht', 'Prison', 'Hospital', 'Clinic', 'Mall', 'Arena', 'School', 'Factory', 'Gym'];
+const BIG = ['Zoo', 'Aquarium', 'Hotel', 'Yacht', 'Prison', 'Hospital', 'Clinic', 'Mall', 'Arena', 'School', 'Factory', 'Gym'];
 export function drawMap(canvas, { me, base, tracked, calls, held, siteStatus, whole = true, cars = [], packs = [], siege = false }) {
   // the whole valley, or 100 metres around you
   const size = canvas.width, g = canvas.getContext('2d'), half = whole ? DISTRICT_HALF : 100, limit = DISTRICT_HALF - half, k = size / (half * 2), ox = Math.max(-limit, Math.min(limit, me.x)), oz = Math.max(-limit, Math.min(limit, me.z)), atX = (v) => (v - ox + half) * k, atZ = (v) => (v - oz + half) * k;
@@ -48,6 +48,11 @@ export function drawMap(canvas, { me, base, tracked, calls, held, siteStatus, wh
   g.strokeStyle = '#b5a176'; g.lineWidth = 1; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(size * i / 8, 0); g.lineTo(size * i / 8, size); g.moveTo(0, size * i / 8); g.lineTo(size, size * i / 8); g.stroke(); }
   // the land: lake, fields, streets, prison walls and rock
   const rect = (x0, z0, x1, z1) => g.fillRect(atX(x0), atZ(z0), (x1 - x0) * k, (z1 - z0) * k);
+  g.fillStyle = '#d7bb81'; rect(BEACH.x0, BEACH.zSand, BEACH.x1, BEACH.zWater);
+  g.fillStyle = '#67929a'; rect(-DISTRICT_HALF, BEACH.zWater, DISTRICT_HALF, DISTRICT_HALF);
+  g.fillStyle = '#a1845b'; rect(PIER.x - PIER.w / 2, PIER.z0, PIER.x + PIER.w / 2, PIER.z1);
+  g.fillStyle = '#9aa975'; rect(GOLF_COURSE.x0, GOLF_COURSE.z0, GOLF_COURSE.x1, GOLF_COURSE.z1);
+  g.fillStyle = '#a7ac85'; rect(ZOO.x0, ZOO.z0, ZOO.x1, ZOO.z1);
   g.fillStyle = '#b89d6c'; g.strokeStyle = '#7d6844'; g.lineWidth = 2; g.setLineDash([7, 4]); g.beginPath(); g.ellipse(atX(LAKE.x), atZ(LAKE.z), LAKE.rx * k, LAKE.rz * k, 0, 0, 7); g.fill(); g.stroke(); g.setLineDash([]);
   for (const { field, crop } of FARMS) { g.fillStyle = { corn: '#a3a45c', wheat: '#d3ae54', pumpkin: '#c08a4c' }[crop]; rect(field.x - field.w / 2, field.z - field.d / 2, field.x + field.w / 2, field.z + field.d / 2); }
   g.fillStyle = '#a9a08a'; rect(PRISON.x0, PRISON.z0, PRISON.x1, PRISON.z1); g.strokeStyle = '#4a3c28'; g.lineWidth = 2.5; g.strokeRect(atX(PRISON.x0), atZ(PRISON.z0), (PRISON.x1 - PRISON.x0) * k, (PRISON.z1 - PRISON.z0) * k);
@@ -74,8 +79,8 @@ export function drawMap(canvas, { me, base, tracked, calls, held, siteStatus, wh
   // names last, so that no building covers one; houses and flats go without
   g.font = `700 ${Math.round(size / 52)}px Arial`; g.lineWidth = 3; g.strokeStyle = '#e8dcb8cc'; g.fillStyle = '#2b2117';
   for (const { name, x, z } of PONDS) { g.strokeText(name, atX(x), atZ(z)); g.fillText(name, atX(x), atZ(z)); }
-  for (const { id, cx, cz, w, d, type, name } of [...BUILDINGS, ...SAFEHOUSES]) { if (whole && held.some(({ post }) => post?.id === id)) continue; if (['Home', 'Apartment', 'Barn'].includes(type) || whole && !BIG.includes(type)) continue; const wide = Math.max(w + 3, whole ? 32 : 19) * k, y = w > 24 ? atZ(cz) : atZ(cz + d / 2) + size / 70; g.strokeText(name, atX(cx), y, wide); g.fillText(name, atX(cx), y, wide); }
-  for (const [name, x, z] of [...FARMS.map(({ name, field }) => [name, field.x, field.z]), ['Dry Lake', -52, 146], ['Ironback Mountains', -70, -150], ['Ironback Mountains', 120, -160], ['Ironback Lodge', 48, -160], ...CRAGS.map(([x, z]) => ['Blackridge', x, z])]) { g.strokeText(name, atX(x), atZ(z)); g.fillText(name, atX(x), atZ(z)); }
+  for (const { id, cx, cz, w, d, type, name } of [...BUILDINGS, ...SAFEHOUSES]) { if (whole && held.some(({ post }) => post?.id === id)) continue; if (['Home', 'Apartment', 'Barn'].includes(type) || whole && type && !BIG.includes(type)) continue; const wide = Math.max(w + 3, whole ? 32 : 19) * k, y = w > 24 ? atZ(cz) : atZ(cz + d / 2) + size / 70; g.strokeText(name, atX(cx), y, wide); g.fillText(name, atX(cx), y, wide); }
+  for (const [name, x, z] of [...FARMS.map(({ name, field }) => [name, field.x, field.z]), ['Hope City Beach', -14, 322], ['Iron Pines Golf Course', -310, 92], ['Gorilla Enclosure', ZOO.gorilla.x, ZOO.gorilla.z], ['Dry Lake', -52, 146], ['Ironback Mountains', -70, -150], ['Ironback Mountains', 120, -160], ['Ironback Lodge', 48, -160], ...CRAGS.map(([x, z]) => ['Blackridge', x, z])]) { g.strokeText(name, atX(x), atZ(z)); g.fillText(name, atX(x), atZ(z)); }
   for (const { x, z, name } of calls) { g.strokeStyle = '#b3261a'; g.lineWidth = 3; g.beginPath(); g.arc(atX(x), atZ(z), size / 42, 0, 7); g.stroke(); g.beginPath(); g.arc(atX(x), atZ(z), size / 160, 0, 7); g.fillStyle = '#b3261a'; g.fill(); g.font = `800 ${Math.round(size / 58)}px Arial`; g.lineWidth = 4; g.strokeStyle = '#f2e6c4'; g.strokeText(name, atX(x), atZ(z) - size / 28); g.fillText(name, atX(x), atZ(z) - size / 28); }
   for (const { relation, name, spot, reach } of held) { // who it is, on a plate above the ground they hold
     if ([atX(spot.x), atZ(spot.z)].some((v) => v < -reach * k || v > size + reach * k)) continue;
