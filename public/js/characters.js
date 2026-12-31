@@ -195,6 +195,14 @@ export function character(look = {}) {
       const below = Math.atan2(forward - upper * Math.sin(aim), down - upper * Math.cos(aim)), high = -(aim - upperLean) - hip.rotation.x, low = -(below - lowerLean);
       l.thigh.rotation.set(high, -hip.rotation.y, -hip.rotation.z); l.shin.rotation.x = low - high - hip.rotation.x;
       l.foot.rotation.x = -low + (move ? lift * (stride > 0 ? -.12 : .3) : 0); l.toe.rotation.x = 0;
+      if (motion === 'dive' || motion === 'swim') {
+        const stroke = t * 5 + i * Math.PI;
+        l.arm.rotation.set(motion === 'dive' ? -2.9 : stroke, 0, side * .13);
+        l.fore.rotation.x = motion === 'dive' ? -.12 : -.42 + .28 * Math.sin(stroke);
+        l.thigh.rotation.x = motion === 'dive' ? .07 : Math.sin(t * 10 + i * Math.PI) * .2;
+        l.shin.rotation.x = .17;
+        l.foot.rotation.x = -.35;
+      }
     });
   }
   function infect(value) {

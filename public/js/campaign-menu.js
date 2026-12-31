@@ -18,7 +18,7 @@ export function campaignMenu({ open, close, start, talkTest, renderPortraits }) 
     $('campaign-title').textContent = { slots: 'Community Saves', setup: 'Set Up Your Survivors', legacy: 'Legacy Pool' }[tab];
     $('campaign-description').textContent = {
       slots: 'Three campaigns saved in this browser.',
-      setup: 'Customize your three founders before boarding the train.',
+      setup: crew?.length === 1 ? 'Customize the survivor aboard the cruise ship.' : 'Customize your founders aboard the night train.',
       legacy: 'Retired survivors can found a new campaign with fresh gear and health.',
     }[tab];
     if (tab === 'slots') {
@@ -35,7 +35,10 @@ export function campaignMenu({ open, close, start, talkTest, renderPortraits }) 
         ${portrait(member.look)}<h3>${escapeText(member.name)}</h3><p>${TRAITS[member.trait]?.name ?? ''}</p></article>`).join('')}</div>`
         : '<p class="save-card">The pool is empty. Retire a healthy survivor from the Camp panel in a Community save to add them.</p>';
     } else {
-      content.innerHTML = `<div class="slot-grid">${crew.map((member, index) => `<article class="save-card founder" data-founder="${index}">
+      content.innerHTML = `<div class="founder-count" role="group" aria-label="Starting survivors">
+        <button type="button" data-action="solo" aria-pressed="${crew.length === 1}">One Survivor</button>
+        <button type="button" data-action="group" aria-pressed="${crew.length === 3}">Three Survivors</button>
+      </div><div class="slot-grid">${crew.map((member, index) => `<article class="save-card founder" data-founder="${index}">
         ${portrait(member.look)}<h3>Founder ${index + 1}</h3>
         <label>Name <input data-name maxlength="24" value="${escapeText(member.name)}"></label>
         <p>${member.trait.name} · ${member.trait.scavenging ? '+1 item per salvage find' : member.trait.detail}</p>
@@ -91,6 +94,12 @@ export function campaignMenu({ open, close, start, talkTest, renderPortraits }) 
       case 'talk-test': talkTest(false); return;
       case 'talk-fresh': talkTest(true); return;
       case 'new': slot = index; crew = newCrew(); render('setup'); break;
+      case 'solo':
+        if (crew.length > 1) { crew = [crew.find((member) => !isChild(member)) ?? newCrew(1)[0]]; render(); content.querySelector('[data-action="solo"]').focus(); }
+        break;
+      case 'group':
+        if (crew.length === 1) { crew = newCrew(3, crew); render(); content.querySelector('[data-action="group"]').focus(); }
+        break;
       case 'legacy': render('legacy'); break;
       case 'roll': crew[index] = profile(crew); render(); break;
       case 'resume': start(index, readCampaigns().slots[index]); break;

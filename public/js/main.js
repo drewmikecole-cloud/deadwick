@@ -12,6 +12,7 @@ import { buildFactions } from './factions.js';
 import { escapeText, profile, newCrew, legacyProfile, readCampaigns, writeCampaigns } from './campaign.js';
 import { campaignMenu } from './campaign-menu.js';
 import { trainIntro, TRAIN_END } from './train.js';
+import { cruiseIntro, CRUISE_END } from './cruise.js';
 import { character } from './characters.js';
 import { portraits } from './portraits.js';
 import { districts, townPainting } from './districts.js';
@@ -111,7 +112,7 @@ let siege = null, nextSiege = Infinity, sieges = 0, gates = [], radioFixed = fal
 let demand = null, nextTribute = null;
 let cars = [], driving = null, riders = [], orbit = 0, tilt = 0, gnaw = 0, locker = [], leftovers = {}, storeAt = null; // leftovers: what did not fit in your pack, by where it lies
 let nextMeeting = 0, nextCall = 0, callCount = 0, noteUntil = 0; // people in trouble
-let npcs = [], strangers = []; // everyone who can be talked to; strangers: the bodies of those who belong to no outpost
+let npcs = [], strangers = [], traders = []; // everyone who can be talked to; strangers: the bodies of those who belong to no outpost
 let obituaries = [], picked = 0, page = 'squad'; // who has died and how; who is picked in the menu; which of its pages is open
 const stage = lineup(!touch);
 let seed = 1, found = new Set(); // seed decides what is hidden where; found: places emptied, 'code:' notes read, 'open:' safes opened
@@ -399,6 +400,18 @@ const investigate = (z, point) => distanceTo(z, point) > .95 ? point : Object.as
 /** Who a zombie is after: you, or whoever of yours is easier to reach. */
 function seekPrey(z, goal) {
   const side = inBase(z);
+  z.trader = null;
+  if (!z.call && campaignSlot !== null) {
+    if (z.quick) z.speed = z.quick;
+    let closest = 7;
+    for (const trader of traders) {
+      const distance = distanceTo(z, trader);
+      if (trader.health <= 0 || distance >= closest || !clear(z.x, z.z, trader.x, trader.z, barred, .08)) continue;
+      closest = distance;
+      z.trader = trader;
+    }
+    if (z.trader) { z.alertUntil = time + 3; return z.trader; }
+  }
   if (z.quick) z.speed = z.quick;
   if (campaignSlot !== null && !(z.mull > time)) { z.mull = time + .35; z.prey = preyOf(z, me, present().filter((member) => inBase(member) === side), barred); }
   if (z.prey && z.prey.health > 0 && !absent(z.prey) && roster[active] !== z.prey) { z.alertUntil = time + 3; return z.prey; }
@@ -709,7 +722,7 @@ const placeFounders = () => others().forEach((member, i) => Object.assign(member
 
 // ---- people to talk to
 function populate() {
-  npcs = [];
+  npcs = []; traders = [];
   if (campaignSlot === null) return;
   const add = (id, given) => npcs.push(newNpc(seed, id, { taken: [...npcs, ...roster].map(({ name }) => name), ...given }));
   for (const { id, role, faction = null, x, z } of STRANGERS) add(id, { role, faction, x, z });
@@ -719,6 +732,11 @@ function populate() {
 function meet() {
   for (const { actor } of strangers) actor.dispose();
   strangers = npcs.filter(({ stationed, gone }) => !stationed && !gone).map(embody);
+  const diner = BUILDINGS.find(({ id }) => id === 'old-diner');
+  for (const { npc } of strangers) {
+    if (npc.id === 'road-trader' && !insideBuilding(diner, npc)) Object.assign(npc, campSpots(diner).at(-1));
+  }
+  for (const body of strangers) Object.assign(body, { x: body.npc.x, z: body.npc.z });
 }
 function embody(npc) {
   const actor = character(npc.look);
@@ -799,14 +817,50 @@ function hurtStranger(body) {
   if (body.npc.faction) worldFor(body.npc).addTrust(-DIPLOMACY.attackPenalty);
   if (body.health <= 0) { body.npc.gone = true; say('', `${body.npc.name} is dead`); } else { body.npc.awayUntil = elapsed + DAY_SECONDS; say('', `${body.npc.name} ran for it`); }
 }
+function fightTraders() {
+  traders = [...strangers, ...factions.people].filter((body) => around(body) && !body.parley && mindOf(body)?.role === 'trader');
+  for (const trader of traders) {
+    trader.defending = null;
+    if (distanceTo(trader, me) >= 85) continue;
+    const reach = trader.group ? 10 : 1.85;
+    let target = null, best = reach;
+    for (const z of horde.list) {
+      if (z.health <= 0 || z.rise < .6) continue;
+      const d = distanceTo(z, trader);
+      if (d >= best || !clear(trader.x, trader.z, z.x, z.z, barred, .08)) continue;
+      target = z;
+      best = d;
+    }
+    trader.defending = target;
+    if (!target) continue;
+    trader.yaw = Math.atan2(target.x - trader.x, target.z - trader.z);
+    if ((trader.defendAt ?? 0) > time) continue;
+    trader.defendAt = time + (trader.group ? 1.8 : 1.25);
+    const damage = trader.group ? 28 : 25;
+    target.health -= damage;
+    target.hit = Math.min(1, target.hit + .35);
+    play(trader.group ? 'pistol' : 'hit', panTo(trader.x, trader.z), .5);
+    if (trader.group) noise('gunshot', trader);
+  }
+}
+function biteTrader(trader, zombie) {
+  trader.health = Math.max(0, trader.health - zombie.damage);
+  if (trader.npc) {
+    trader.npc.health = trader.health;
+    if (!trader.health) trader.npc.gone = true;
+  }
+  if (!trader.health) checkpoint();
+}
 function drawStrangers(visible) {
   for (const body of strangers) {
     const { actor, npc } = body, d = distanceTo(body, me);
     actor.root.visible = visible && around(body) && d < 70;
     if (!actor.root.visible) continue;
-    if (d < 7) body.yaw = Math.atan2(me.x - body.x, me.z - body.z);
+    if (!body.defending && d < 7) body.yaw = Math.atan2(me.x - body.x, me.z - body.z);
     actor.root.position.set(body.x, 0, body.z);
     actor.root.rotation.y = body.yaw;
+    const swing = body.defending && 1 - ((body.defendAt ?? 0) - time) / 1.25;
+    if (body.defending && swing >= 0 && swing < .55) { actor.pose(time, 'strike', swing / .55); continue; }
     actor.pose(performance.now() / 1000 + npc.name.length, npc.call && !npc.call.helped && npc.call.kind !== 'hungry' ? 'cower' : 'idle');
   }
 }
@@ -1483,10 +1537,11 @@ const openCampaigns = campaignMenu({
     if (!data && !checkpoint()) { campaignSlot = null; enter('campaign'); return false; }
     wake(); rest(false);
     if (data) {
+      if (!base) say('Find a shelter', 'Follow the marker and clear the rooms');
       if (input.mode === 'mouse') input.lock();
     } else {
       introTime = 0;
-      intro = trainIntro(roster);
+      intro = roster.length === 1 ? cruiseIntro(roster[0]) : trainIntro(roster);
       enter('intro');
       $('skip-intro').focus();
     }
@@ -1845,7 +1900,7 @@ function begin(crew) {
   for (const d of drops.splice(0)) scene.remove(d.g);
   stains.count = stain = 0;
   roster = crew ?? [];
-  while (roster.length < COMMUNITY.starters) roster.push(newSurvivor(roster));
+  if (!crew) while (roster.length < COMMUNITY.starters) roster.push(newSurvivor(roster));
   roster.forEach(strapOn);
   if (campaignSlot === null) for (const member of roster) member.own.bat ??= { clip: 1, spare: 0 }; // for when the bullets run out
   if (campaignSlot !== null) roster.forEach((member) => settleNature(member));
@@ -1893,7 +1948,8 @@ function begin(crew) {
   field.at = -1;
   arms.show(me.gun);
   enter('play');
-  say('Find a shelter', 'Follow the marker to a claimable base');
+  if (campaignSlot === null) say('Find a shelter', 'Follow the marker to a claimable base');
+  else { $('say').classList.remove('on'); set('intro-caption', ''); }
 }
 function go() { if (state === 'over' && campaignSlot !== null) return; wake(); rest(false); if (state === 'paused') enter('play'); else begin(); if (input.mode === 'mouse') input.lock(); }
 function stop() { if (state !== 'play') return; checkpoint(); enter('paused'); menuText(); rest(true); }
@@ -2626,7 +2682,7 @@ function step(dt) {
   if (state === 'campaign') w.did.clear(); // the town keeps moving behind the saves, but keys belong to the page
   if (state === 'intro') {
     introTime += dt;
-    if (w.did.has('pause') || introTime >= TRAIN_END) finishIntro();
+    if (w.did.has('pause') || introTime >= (roster.length === 1 ? CRUISE_END : TRAIN_END)) finishIntro();
     return;
   }
   if (state === 'tribute') { if (w.did.has('pause')) closeTribute(); return; }
@@ -2671,6 +2727,7 @@ function step(dt) {
         moveSquad(dt);
         pound(dt);
         rescueStep(dt);
+        fightTraders();
         packStep(dt); siegeStep(dt); tributeStep();
         if (elapsed >= encounter && !testing()) {
           health = 65 + (clock.day - 1) * 4;
@@ -2684,7 +2741,7 @@ function step(dt) {
   }
   if (state === 'manage' || state === 'squad' || state === 'talk' || state === 'tribute') return;
   if (state === 'menu' || state === 'campaign') { wander += dt * .16; const g = { x: Math.cos(wander) * 8, z: Math.sin(wander) * 8 }; field.aim(g.x, g.z); if (horde.list.length < 9) { health = 60; pace = 1; const s = SPAWNS[Math.floor(Math.random() * SPAWNS.length)]; const z = horde.add(horde.list.length === 4 ? 'brute' : 'walker', s[0] * .55, s[1] * .55, 60, 1); if (z) push(z, .5, solids); } horde.step(dt, g, field, solids, {}); const a = time * .05 + .9; cam.position.set(Math.cos(a) * 15, 4.6 + Math.sin(time * .1), Math.sin(a) * 15); cam.lookAt(Math.cos(a + 1.9) * 7, 2.2, Math.sin(a + 1.9) * 7); push(V.copy(cam.position), .6, solids); cam.position.x = V.x; cam.position.z = V.z; }
-  else { const goal = besieged(); field.aim(goal.x, goal.z); rawField?.aim(goal.x, goal.z); horde.step(dt, goal, rawField ? hunting : field, barred, { seek: (z) => seekPrey(z, goal), route: soundRoute, bite: state === 'play' ? (z) => z.prey ? harm(z.prey, z) : z.busy || hurt(z) : null, moan: (z) => { const d = Math.hypot(z.x - me.x, z.z - me.z); if (d < 30) play('moan', panTo(z.x, z.z), Math.min(1, 3.5 / (d + 1.5)), z.kind === 'brute'); } });
+  else { const goal = besieged(); field.aim(goal.x, goal.z); rawField?.aim(goal.x, goal.z); horde.step(dt, goal, rawField ? hunting : field, barred, { seek: (z) => seekPrey(z, goal), route: soundRoute, bite: state === 'play' ? (z) => z.trader ? biteTrader(z.trader, z) : z.prey ? harm(z.prey, z) : z.busy || hurt(z) : null, moan: (z) => { const d = Math.hypot(z.x - me.x, z.z - me.z); if (d < 30) play('moan', panTo(z.x, z.z), Math.min(1, 3.5 / (d + 1.5)), z.kind === 'brute'); } });
     me.shake = Math.max(0, me.shake - dt * 3); const low = state === 'over' ? Math.min(1.25, (me.fallen = (me.fallen || 0) + dt * 2.4)) : (me.fallen = 0), b = Math.min(1, me.speed / 4) * (1 - aimed * .8); cam.position.set(me.x, EYE + floorHeight() + me.y - me.crouchHeight + Math.abs(Math.sin(me.walk)) * -.045 * b - low, me.z); cam.rotation.set(me.pitch + Math.sin(time * 41) * .02 * me.shake, me.yaw + Math.sin(time * 37) * .02 * me.shake, Math.cos(me.walk) * .004 * b + low * .5 + me.shake * .03); }
   if (driving) chaseCamera(dt);
   if (state === 'play') factions.step(dt, me, field, elapsed, clock.light, (person) => {

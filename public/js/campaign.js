@@ -24,10 +24,10 @@ export function profile(roster) {
   member.look.age = r < .4 ? 0 : r < .7 ? 1 : r < .9 ? 2 : CHILD;
   return settleNature(member);
 }
-export function newCrew() {
-  const crew = [];
-  const silhouettes = PALETTES.garment.map((_, i) => i);
-  while (crew.length < 3) {
+export function newCrew(count = 3, founders = []) {
+  const crew = [...founders];
+  const silhouettes = PALETTES.garment.map((_, i) => i).filter((i) => !crew.some(({ look }) => look.garment === i));
+  while (crew.length < count) {
     const member = profile(crew);
     if (isChild(member) && (!crew.length || crew.some(isChild))) member.look.age = 0; // somebody has to lead, and one child is plenty
     if (member.look.age !== CHILD && member.persona) Object.assign(member, newNature(member.look.age));

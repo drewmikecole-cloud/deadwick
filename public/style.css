@@ -349,3 +349,6 @@ body:has(#top.danger) #radio-note{top:calc(max(14px,env(safe-area-inset-top)) + 
 #boot b{display:block;font:800 20px/1.2 Rockwell,Georgia,serif;text-transform:uppercase;letter-spacing:.04em}
 #boot i{display:block;height:5px;margin:11px 0 8px;background:#0008}#boot i span{display:block;width:0;height:100%;background:#f0954b;transition:width .2s}
 #boot small{display:block;font-size:14px}#boot button{margin-top:12px;padding:10px 16px;border:0;background:#f0954b;color:#1d1511;font:700 15px Arial,sans-serif;cursor:pointer}#boot button[hidden]{display:none}
+.founder-count{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.founder-count button{padding:8px 14px;background:#211e17;color:var(--menu-paper);border:1px solid #8b7a57;cursor:pointer}
+.founder-count button[aria-pressed="true"]{background:var(--menu-accent);color:#211e17;font-weight:800}
