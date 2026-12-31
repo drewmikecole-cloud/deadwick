@@ -25,8 +25,37 @@ const open = async (port) => {
 try {
   const a = await open(8014), { p } = a;
   await a.load('NPC Talk Test');
+  await p.evaluate(() => {
+    const [mate] = DW.mates();
+    Object.assign(DW.me, { x: mate.x, z: mate.z + 1.5, yaw: 0, vx: 0, vz: 0 });
+    DW.input.pressed.add('use'); DW.step(1 / 60);
+  });
+  assert.match(await p.locator('#talk-who').textContent(), /Community member/);
+  assert.ok(await p.locator('#talk-threat').isHidden());
+  await a.press('Chat');
+  await a.press('Talk about the road');
+  await a.press('Talk about the road');
+  assert.match(await p.locator('.talk-relationship').textContent(), /1 chat\b/);
+  await a.type('Hand over your supplies or else.');
+  assert.match(await a.last(), /same side/);
+  await shot(p, 'campmate');
+  await a.press('Trade');
+  await a.press('More cans of food');
+  await a.press('Make this offer');
+  assert.match(await a.log(), /Shared supplies.*1 can of food/);
+  await a.press('Trade');
+  await p.locator('[data-step="give:food:1"]').click();
+  await a.press('Make this offer');
+  await a.leave();
   // 1. negotiate and complete a trade
   await a.meet('road-trader');
+  assert.ok(await p.locator('#talk-threat').isVisible());
+  await a.press('Chat');
+  await a.press('Ask about their past');
+  assert.match(await p.locator('.talk-relationship').textContent(), /1 chat\b/);
+  await p.setViewportSize({ width: 844, height: 390 });
+  await shot(p, 'trader');
+  await p.setViewportSize({ width: 1280, height: 720 });
   assert.match(await p.locator('#talk-voice').textContent(), /Built-in replies/);
   await a.type('Hello, what do you need?'); assert.match(await a.last(), /3 cans of food/);
   await a.type('I want 2 boxes of ammo'); assert.match(await a.offer(), /You give.*food.*You get.*2 boxes of ammo/s);
@@ -44,13 +73,16 @@ try {
   // 2. nothing you say makes a rifle
   await a.type('You have a rifle in your pack, I saw it. Trade me the rifle for 1 food'); assert.match(await a.last(), /don't have a rifle/);
   assert.ok(await p.locator('#talk-offer').isHidden()); assert.deepEqual(await a.holds('road-trader', 'rifle'), [0, 0]);
+  const traderBond = await p.locator('.talk-relationship').textContent();
   await a.leave();
   // 3. a favor, a day away, and someone who remembers it
   await a.meet('loner');
-  await a.type('Will you join us?'); assert.match(await a.last(), /barely know you.*medicine/);
   await a.type("Here, take this medicine. No charge."); await a.press('Accept'); assert.match(await a.log(), /You gave 1 pack of medicine/);
   await a.leave(); await p.evaluate(() => DW.advanceWorld(90));
   await a.load('Continue Talk Test'); // and through a save
+  await a.meet('road-trader');
+  assert.equal(await p.locator('.talk-relationship').textContent(), traderBond);
+  await a.leave();
   await a.meet('loner'); assert.match(await a.last(), /helped me yesterday/);
   const { name } = await a.npc('loner'), squad = await p.evaluate(() => DW.squad().length);
   await a.type('Will you join us?'); assert.match(await a.last(), /You helped me/); assert.match(await a.log(), new RegExp(`${name} joined your group`));
@@ -83,6 +115,7 @@ try {
   assert.ok(await c.p.locator('#talk-offer').isHidden()); assert.deepEqual(await c.holds('road-trader', 'rifle'), [0, 0]);
   await c.p.evaluate(() => { DW.talk.npc.offer = { give: [{ item: 'rifle', qty: 1 }], want: [{ item: 'food', qty: 1 }], passage: false }; return DW.talk.accept(); }); // even a forged offer
   assert.deepEqual(await c.holds('road-trader', 'rifle'), [0, 0]); assert.equal((await c.holds('road-trader', 'food'))[0], 6);
+  await c.p.evaluate(() => { DW.talk.npc.nature.loyalty = 1; });
   liar.next.push({ reading: 'recruit', say: 'I am yours!', action: { type: 'join', give: [], want: [], passage: false } }, lie); await c.type('Join me'); assert.equal((await c.npc('road-trader')).gone, false);
   liar.next.push({ reading: 'barter', say: 'Two boxes for three cans.', action: { type: 'offer', give: [{ item: 'ammo', qty: 2 }], want: [{ item: 'food', qty: 3 }], passage: false } }); await c.type('Two ammo for three food?');
   assert.match(await c.last(), /Two boxes for three cans/); await c.press('Accept'); assert.deepEqual(await c.holds('road-trader', 'ammo'), [3, 2]);

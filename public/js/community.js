@@ -1,29 +1,31 @@
 import * as T from '../vendor/three.module.js';
 import { BASES, CACHES, SAFEHOUSES } from './plan.js';
 import { COMMUNITY, SHELTERS, DIPLOMACY, CLAIM_LIMITS, SCRAP_ITEMS, CRAFT_RECIPES, MATERIALS, armorOf, givesText, GOODS, canCraft, relationOf, RELATIONS, infectionTime } from './rules.js';
+import { upperStorey } from './storeys.js';
 import { COURAGE, PERSONAS, isChild } from './natures.js';
 import { PALETTES, escapeText, portrait } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
 export const distanceTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader, campaign, retirement, buildings, beds, claims, siteStatus, requirements, strength, gathering, materials, stock, loads, remains, atTable, ammoNeeded, whereabouts }) {
+export function drawCommunity({ roster, active, supplies, base, level, looted, tracked, position, home, groups, day, elapsed, leader, campaign, retirement, buildings, beds, claims, siteStatus, salvageStatus, requirements, strength, gathering, materials, stock, loads, remains, atTable, ammoNeeded, whereabouts, radioObjective, demand }) {
   const living = roster.filter((member) => member.health > 0).length;
   const shelter = SHELTERS[level], upgrade = SHELTERS[level + 1];
   const panel = $('community-panel');
   const focus = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
-  $('community-summary').textContent = `${living} ${living === 1 ? 'survivor' : 'survivors'} · ${supplies} ${supplies === 1 ? 'supply' : 'supplies'}${base ? ` · ${living}/${beds} beds filled` : ''}${campaign ? ` · ${claims.size}/${CLAIM_LIMITS[level]} claims · Strength ${strength}` : ''}`;
+  $('community-summary').textContent = `${living} ${living === 1 ? 'survivor' : 'survivors'} · ${supplies} ${supplies === 1 ? 'supply' : 'supplies'}${base ? ` · ${living}/${beds} members` : ''}${campaign ? ` · ${claims.size}/${CLAIM_LIMITS[level]} claims · Strength ${strength}` : ''}`;
   $('roster').innerHTML = roster.map((member, index) => {
     const survivor = index === active ? position : member;
     const hp = Math.ceil(survivor.health);
-    const status = index === active ? 'Active' : member.retired ? 'Retired' : hp <= 0 ? 'Lost' : isChild(member) ? 'Child' : 'Switch';
+    const status = index === active ? 'Active' : member.retired ? 'Retired' : member.captured ? 'Captive' : hp <= 0 ? 'Lost' : isChild(member) ? 'Child' : 'Switch';
     const name = escapeText(member.name);
     return `<article class="survivor ${index === active ? 'active' : ''}">
-      <div>${campaign ? portrait(member.look) : ''}<h4>${name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}</h4><p>${member.trait.name} · ${campaign && member.trait.scavenging ? '+1 item per salvage find' : member.trait.detail}</p>
+      <div>${campaign ? portrait(member.look) : ''}<h4>${name}${index === leader ? ' <span class="role-label">Camp leader</span>' : ''}${member.captured ? ' <span class="role-label captive-label">Taken prisoner</span>' : ''}</h4><p>${member.trait.name} · ${campaign && member.trait.scavenging ? '+1 item per salvage find' : member.trait.detail}</p>
       ${campaign && member.courage ? `<small><b class="courage ${member.courage}">${COURAGE[member.courage].name}</b> · ${PERSONAS[member.persona].name}</small>` : ''}
-      <small>${hp > 0 ? `${hp} / ${survivor.most} health${campaign && index !== active ? ` · ${whereabouts(member)}` : ''}${campaign && member.record ? ` · ${member.record.kills} zombie ${member.record.kills === 1 ? 'kill' : 'kills'}` : ''}` : status}</small>
+      <small>${member.captured ? `Held at ${escapeText(groups.find((g) => g.site.id === member.captured)?.site.name ?? 'enemy camp')} · Break them out` : hp > 0 ? `${hp} / ${survivor.most} health${campaign && index !== active ? ` · ${whereabouts(member)}` : ''}${campaign && member.record ? ` · ${member.record.kills} zombie ${member.record.kills === 1 ? 'kill' : 'kills'}` : ''}` : status}</small>
       ${hp > 0 && survivor.infectedUntil !== null ? `<small class="infection">Infected · ${infectionTime(survivor.infectedUntil - elapsed)} left</small>` : ''}</div>
       <div class="roster-actions"><button data-survivor="${index}" aria-label="${status} ${name}" ${status !== 'Switch' ? 'disabled' : ''}>${status}</button>
+      ${status === 'Captive' ? `<button data-track="captive-${member.id}">Track prisoner</button>` : ''}
       ${campaign && status === 'Switch' && survivor.infectedUntil === null ? `<button data-retire="${index}">${retirement === index ? 'Confirm Retirement' : 'Send to Legacy'}</button>` : ''}</div>
     </article>`;
   }).join('');
@@ -46,22 +48,26 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
   $('base').innerHTML = base ? `
     <h4>${base.name} <span>Level ${level + 1}</span></h4>
     <p>${shelter.name} · ${shelter.detail}</p>
-    ${level === 2 ? '<small>Infirmary recovery stays active.</small>' : ''}
+    ${demand ? `<div class="location"><div><strong>Tribute demand</strong><small>${demand.cost} supplies · They want to speak to your leader</small></div><button data-track="tribute-demand">Track envoy</button></div>` : ''}
+    ${radioObjective ? `<div class="location"><div><strong>Fix the radio</strong><small>${radioObjective.kind}</small></div><button data-track="radio-task" aria-pressed="${tracked?.id === 'radio-task'}">Track radio repair</button></div>` : ''}
+    ${level >= 1 ? '<small>Infirmary recovery stays active.</small>' : ''}
+    ${level >= 2 ? '<small>Base defenses cut incoming damage, and hostile raiders may demand tribute.</small>' : ''}
     ${home ? '' : '<p>Return to base to upgrade or recruit.</p>'}
     <div class="base-actions">
-      ${upgrade ? `<button data-manage="upgrade" ${!home || supplies < upgrade.cost ? 'disabled' : ''}>Upgrade to ${upgrade.name} · ${upgrade.cost}</button>` : ''}
+      ${upgrade ? `<button data-manage="upgrade" ${!home || supplies < upgrade.cost ? 'disabled' : ''}>Upgrade to ${upgrade.name} · ${upgrade.cost} · ${upgrade.beds} members</button>` : ''}
       <button data-manage="recruit" ${!home || living >= beds || supplies < COMMUNITY.recruitCost ? 'disabled' : ''}>Recruit survivor · ${COMMUNITY.recruitCost}</button>
     </div>
-    ${living >= beds ? '<small>All beds are filled. Build another in building mode.</small>' : ''}
-  ` : '<p>Follow a shelter marker and claim it to unlock upgrades and recruitment.</p>';
+    ${living >= beds ? '<small>Your group is full. Upgrade the base for more members, or build a bed in building mode.</small>' : ''}
+  ` : campaign ? '<p>Follow a shelter marker and clear its rooms before claiming your first base. Your first task at camp is to fix the radio.</p>' : '<p>Follow a shelter marker and claim it to unlock upgrades and recruitment.</p>';
+  if (campaign) $('base').insertAdjacentHTML('beforeend', `<p><small>Base capacity · ${SHELTERS.map(({ beds }, index) => `Level ${index + 1}: ${beds}`).join(' · ')}</small></p>`);
   const locations = [...(base ? [base] : campaign ? SAFEHOUSES : BASES), ...(campaign ? gathering : CACHES.filter((cache) => !looted.has(cache.id))), ...buildings.filter((site) => site !== base)];
   if (campaign) locations.sort((a, b) => Number(claims.has(b.id)) - Number(claims.has(a.id)) || distanceTo(position, a) - distanceTo(position, b));
   $('locations').innerHTML = locations.map((place) => {
     const d = Math.round(distanceTo(position, place));
     const label = place === base ? 'Home' : place.supplies ? `+${place.supplies} supplies` : place.kind ?? 'Shelter';
-    return `<div class="location"><div><strong>${place.name}</strong><small>${place.type ? `${place.quarter} · ${siteStatus(place)} · ${looted.has(place.id) ? 'Looted' : 'Salvage available'}` : label} · ${d} m</small>
+    return `<div class="location"><div><strong>${escapeText(place.name)}</strong><small>${place.type ? `${place.quarter} · ${siteStatus(place)} · ${salvageStatus(place)}${upperStorey(place) ? ' · 2 floors' : ''}` : label} · ${d} m</small>
       ${place.type && !claims.has(place.id) ? `<small>${requirements(place).length ? `Requires ${requirements(place).join(', ')}` : 'Claim requirements met'}</small>` : ''}</div>
-      <div class="roster-actions"><button data-track="${place.id}" aria-label="Track ${place.name}" aria-pressed="${tracked?.id === place.id}">${tracked?.id === place.id ? 'Tracking' : 'Track'}</button>
+      <div class="roster-actions"><button data-track="${place.id}" aria-label="Track ${escapeText(place.name)}" aria-pressed="${tracked?.id === place.id}">${tracked?.id === place.id ? 'Tracking' : 'Track'}</button>
       ${place !== base && claims.has(place.id) ? `<button data-release="${place.id}" aria-label="Release ${place.name}">Release</button>` : ''}</div></div>`;
   }).join('');
   if (campaign) {

@@ -4,7 +4,7 @@
 Needs Pillow. Sources: https://github.com/makehumancommunity/makehuman and
 https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip (both CC0 1.0).
 """
-import json, math, os, re, struct, sys, random
+import base64, json, math, os, re, struct, sys, random
 from PIL import Image, ImageDraw, ImageFilter, ImageOps, ImageChops
 D, P = sys.argv[1].rstrip('/') + '/', sys.argv[2].rstrip('/') + '/'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models')
@@ -391,5 +391,5 @@ for b, shape in enumerate(SHAPES):
         pts, weights, zone, faces = garment(kind, V, J, R, T); put(f'body{b}.wear{kind}', 'h', flat(at(pts)))
         if not b: triangles(f'wear{kind}', faces, lambda c: c[1:]); put_weights(f'wear{kind}', weights); put(f'wear{kind}.zone', 'B', zone)
     print('body', b, 'eyes at', round(at([joint(V, 'eye.L')])[0][1], 3))
-open(os.path.join(OUT, 'humans.bin'), 'wb').write(blob); json.dump(META, open(os.path.join(OUT, 'humans.json'), 'w'), separators=(',', ':'))
+json.dump({'base64': base64.b64encode(bytes(blob)).decode()}, open(os.path.join(OUT, 'humans-data.json'), 'w')); json.dump(META, open(os.path.join(OUT, 'humans.json'), 'w'), separators=(',', ':'))
 print(len(REF), 'places,', len(blob)//1024, 'KB; parents', META['parents'])

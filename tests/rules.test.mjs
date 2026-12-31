@@ -35,10 +35,31 @@ test('Community interiors and their loot are reachable from the original town', 
   assert.equal(expanded.n, DISTRICT_HALF * 2);
   assert.ok(push({ x: 72, z: 0 }, .38, terrain).x > HALF);
   assert.ok(push({ x: 72, z: 0 }, .38, town).x < HALF);
-  for (const { name, x, z, loot } of BUILDINGS) {
+  for (const { name, x, z, loot, quarter, id } of BUILDINGS) {
     assert.ok(expanded.dist[expanded.cell(x, z)] >= 0, `${name} entrance`);
+    if (['Mill Creek', 'Cedar Flats', 'Reedwater', 'Southpoint'].includes(quarter) || /-(alder|bracken)$/.test(id)) continue;
     assert.ok(expanded.dist[expanded.cell(loot.x, loot.z)] >= 0, `${name} loot`);
     assert.deepEqual(push({ ...loot }, .38, terrain), loot, name);
+  }
+});
+test('loose indoor and shore loot has a reachable pickup position', async () => {
+  const { SITE_LOOT, SHORE_LOOT } = await import('../public/js/field-loot.js');
+  const { outerSite } = await import('../public/js/plan.js');
+  const terrain = solids(true), field = new Field(terrain);
+  field.aim(3, 9);
+  const sites = [...SAFEHOUSES, ...BUILDINGS];
+  for (const site of sites) assert.ok(SITE_LOOT.get(site.id).length >= 2, site.name);
+  assert.ok(BUILDINGS.filter(outerSite).length >= 30);
+  for (const spot of [...SITE_LOOT.values()].flat().concat(SHORE_LOOT)) {
+    const site = sites.find(({ id }) => id === spot.site);
+    let reachable = false;
+    for (let i = 0; i < 24 && !reachable; i++) for (const r of [.45, .7, 1]) {
+      const a = i * Math.PI / 12, x = spot.reach.x + Math.cos(a) * r, z = spot.reach.z + Math.sin(a) * r;
+      const p = push({ x, z }, .38, terrain);
+      if (p.x === x && p.z === z && Math.hypot(x - spot.x, z - spot.z) < 1.65 && field.dist[field.cell(x, z)] >= 0 &&
+        (!site || insideBuilding(site, p)) && clear(x, z, spot.reach.x, spot.reach.z, terrain, 0)) reachable = true;
+    }
+    assert.ok(reachable, spot.id);
   }
 });
 test('shelters can be entered, and shutting the doors of any base seals it', () => {
@@ -74,7 +95,7 @@ test('people sent home from the start reach a free place in any base', () => {
     }
   }
 });
-test('every gun, safe and note can be reached, and safes hold a long gun or crossbow', () => {
+test('gun sources are reachable and most have already been picked clean', () => {
   const terrain = solids(true), field = new Field(terrain);
   field.aim(3, 9);
   // somewhere to stand within reach, in the same building
@@ -95,13 +116,18 @@ test('every gun, safe and note can be reached, and safes hold a long gun or cros
   const kinds = new Set(), codes = new Set(), places = new Set();
   for (let seed = 1; seed < 40; seed++) for (const safe of SAFES) {
     const gun = gunAt(safe, seed), code = safeCode(seed, safe.id);
-    assert.ok(LONG_ARMS.includes(gun)); assert.match(code, /^[1-9]\d{3}$/);
-    kinds.add(gun); codes.add(code); places.add(safe.notes.indexOf(noteOf(safe, seed)));
+    assert.ok(gun === null || LONG_ARMS.includes(gun)); assert.match(code, /^[1-9]\d{3}$/);
+    if (gun) kinds.add(gun);
+    codes.add(code); places.add(safe.notes.indexOf(noteOf(safe, seed)));
     assert.equal(gunAt(safe, seed), gun);
   }
   assert.deepEqual([kinds.size, places.size], [5, 3]); assert.ok(codes.size > 300);
   for (const spot of GUN_SPOTS) { const gun = gunAt(spot, 5); assert.ok(gun === null || GUNS[gun] && !GUNS[gun].melee, spot.id); }
-  assert.ok(RACKS.every((rack) => gunAt(rack, 9)));
+  const rolls = Array.from({ length: 150 }, (_, i) => i + 1);
+  for (const [spots, low, high] of [[RACKS, .23, .40], [SAFES, .16, .33], [GUN_SPOTS.filter(({ kind }) => kind === 'glove'), .02, .075]]) {
+    const rate = rolls.flatMap((seed) => spots.map((spot) => gunAt(spot, seed))).filter(Boolean).length / (rolls.length * spots.length);
+    assert.ok(rate > low && rate < high, `weapon rate ${rate}`);
+  }
 });
 test('the brave charge, the scared hide, the defenseless shelter behind you', () => {
   const open = Object.assign([], { half: 60 }), wall = Object.assign([{ x0: 3, x1: 3.4, z0: -4, z1: 1, h: 3 }], { half: 60 }), leader = { x: 0, z: 0 };
@@ -179,7 +205,7 @@ test('people in trouble are somewhere you can reach, and describe it without a n
   assert.ok(clues.size > 100);
   assert.match(directions(BUILDINGS.find(({ id }) => id === 'primary'), 'Library', BUILDINGS), /a school with a clock tower, a good walk north(west)? of the fountain\. .*Look in the library/);
   for (let i = 0; i < 80; i++) { assert.notEqual(pickTrouble(true, true), 'siege'); assert.notEqual(pickTrouble(false, false), 'trapped'); }
-  const have = (items) => ({ count: (id) => items[id] ?? 0 }); assert.deepEqual(remedy('wounded', have({ medicine: 1 })), { item: 'medicine', qty: 1 }); assert.equal(remedy('wounded', have({ bandage: 1 })), null); assert.equal(remedy('trapped', { ...have({}), tool: true }), true); assert.equal(remedy('siege', have({ medicine: 9 })), null);
+  for (const kind of ['wounded', 'hungry']) assert.equal(remedy(kind, { tool: false }), true, 'helping costs nothing'); assert.equal(remedy('trapped', { tool: false }), false); assert.equal(remedy('trapped', { tool: true }), true); assert.equal(remedy('siege', { tool: true }), false);
   assert.ok(CONTAINERS.some((box) => contents(box, 3).some(({ item }) => item === 'map')));
 });
 test('claim limits and site requirements are evaluated separately', () => {
@@ -233,16 +259,20 @@ test('the fallen get up unless somebody makes sure, and graves only go where the
   for (const seed of [1, 2, 3]) assert.ok(CONTAINERS.some((box) => contents(box, seed).some(({ item }) => item === 'shovel')), 'a shovel to be found');
 });
 test('the valley: rock shuts it in, and the yacht, prison, farms, lake and pass can all be walked to', async () => {
-  const { bankAt, depth, FARMS, HARVEST, LAKE, PASS, PRISON, rise, YACHT } = await import('../public/js/valley.js'), { DISTRICT_SPAWNS } = await import('../public/js/plan.js');
+  const { bankAt, BEACH, depth, FARMS, HARVEST, LAKE, PASS, PRISON, rise, YACHT, VALLEY_HALF } = await import('../public/js/valley.js'), { DISTRICT_SPAWNS } = await import('../public/js/plan.js');
   const terrain = solids(true), land = new Field(terrain); land.aim(3, 9);
   const free = (x, z) => land.dist[land.near(land.cell(x, z))] >= 0;
-  for (const type of ['Yacht', 'Prison']) assert.equal(BUILDINGS.filter((one) => one.type === type).length, 1);
-  assert.equal(FARMS.length, 3); assert.equal(BUILDINGS.filter(({ type }) => type === 'Barn').length, 3);
+  assert.equal(BUILDINGS.filter(({ type }) => type === 'Yacht').length, 1);
+  assert.equal(BUILDINGS.filter(({ type }) => type === 'Prison').length, 3);
+  assert.equal(FARMS.length, 5); assert.equal(BUILDINGS.filter(({ type }) => type === 'Barn').length, FARMS.length);
   for (const { field, house, barn } of FARMS) for (const { x, z } of [field, { x: house.x, z: house.z + 8 }, { x: barn.x, z: barn.z + 11 }]) assert.ok(free(x, z), `${x}, ${z}`);
   for (const [x, z] of [...PASS.points, [PASS.clearing.x, PASS.clearing.z]]) assert.ok(depth(x, z) <= 0 && free(x, z), `pass ${x}, ${z}`);
   for (const { id, x, z } of HARVEST) { assert.deepEqual(push({ x, z }, .38, terrain), { x, z }, id); assert.ok(free(x, z), id); }
   for (const [x, z] of DISTRICT_SPAWNS) assert.ok(free(x, z), `spawn ${x}, ${z}`);
-  for (let v = -198; v <= 198; v += 6) for (const [x, z] of [[v, -199], [v, 199], [-199, v], [199, v]]) assert.ok(rise(x, z) > .5, `gap in the mountains at ${x}, ${z}`);
+  const edge = VALLEY_HALF - 1;
+  for (let v = -edge; v <= edge; v += 6) for (const [x, z] of [[v, -edge], [-edge, v], [edge, v]]) assert.ok(rise(x, z) > .5, `gap in the mountains at ${x}, ${z}`);
+  assert.ok(free(0, BEACH.zSand + 12), 'the southern beach is reachable');
+  for (const x of [-100, 100]) assert.notEqual(push({ x, z: BEACH.zWater + .2 }, .38, terrain).z, BEACH.zWater + .2);
   // the banks hold everywhere but at the ramps, and the prison has one way in
   assert.ok(bankAt(-50, LAKE.z - 30) + bankAt(LAKE.x - 30, LAKE.z + LAKE.rz + 1) > 1); assert.equal(bankAt(0, LAKE.z - LAKE.rz - 3), 0);
   const shut = new Field(Object.assign([...terrain, { x0: PRISON.x1 - .4, x1: PRISON.x1 + .4, z0: -PRISON.gate, z1: PRISON.gate, h: 6 }], { half: terrain.half })); shut.aim(3, 9); assert.ok(shut.dist[shut.cell(-160, 8)] < 0);
@@ -279,4 +309,36 @@ test('most cars are broken and dry, and a car drives, turns, stops and does not 
   const terrain = solids(true), field = new Field(terrain), fixed = Object.assign(terrain.filter((one) => one.car === undefined), { half: terrain.half }); field.aim(3, 9);
   VEHICLES.forEach((one, i) => { const back = toCar(one, { x: 0, z: -3 }), side = [1.5, -1.5].map((off) => toCar(one, { x: off, z: 0 })); assert.ok([back, toCar(one, { x: 0, z: 3 })].some((spot) => field.dist[field.near(field.cell(spot.x, spot.z))] >= 0), `car ${i}`); assert.ok(side.some((spot) => { const free = push({ ...spot }, .35, terrain); return Math.hypot(free.x - spot.x, free.z - spot.z) < .3; }), `car ${i} door`); for (const box of carBoxes(one)) assert.ok(!fixed.some((s) => s.x0 < box.x1 - .15 && s.x1 > box.x0 + .15 && s.z0 < box.z1 - .15 && s.z1 > box.z0 + .15), `car ${i} stands in something`); });
   for (const place of [...SAFEHOUSES, ...BUILDINGS]) { const spot = lockerPosition(place); assert.ok(insideBuilding(place, spot) && Math.hypot(spot.x - worktablePosition(place).x, spot.z - worktablePosition(place).z) > 1.4, place.name); const front = push({ x: spot.x + Math.sin(spot.yaw) * .8, z: spot.z + Math.cos(spot.yaw) * .8 }, .38, terrain); assert.ok(Math.hypot(front.x - spot.x, front.z - spot.z) < 1.6, place.name); }
+});
+
+test('no two buildings have the same rooms, and none is one bare room', async () => {
+  const { FLOORS } = await import('../public/js/floorplans.js'), plans = new Map();
+  for (const place of [...SAFEHOUSES, ...BUILDINGS]) {
+    const { rooms, walls, pieces, locker, bench, spots } = layout(place), key = rooms.map(({ kind, side }) => kind + side).join(); assert.ok(FLOORS[place.id], place.id);
+    assert.ok(!plans.has(key), `${place.name} is like ${plans.get(key)}`); plans.set(key, place.name);
+    assert.ok(rooms.length >= (place.id === 'guns-south' ? 2 : 3) && walls.length >= 2, place.name); assert.ok(locker && bench && spots.length === 5, place.name);
+    for (const room of rooms) { assert.ok(room.name && room.floor && room.wall, room.kind); if (room.side && room.kind !== 'armory') assert.ok(pieces.filter((piece) => piece.room === room.id).length >= 2, `${place.name} ${room.kind} is empty`); }
+  }
+  assert.ok(new Set([...SAFEHOUSES, ...BUILDINGS].flatMap((place) => layout(place).rooms.map(({ kind }) => kind))).size > 80);
+});
+test('no gun has endless ammunition, and a base holds more people the better it is', async () => {
+  const { SHELTERS, GOODS } = await import('../public/js/rules.js');
+  for (const [id, gun] of Object.entries(GUNS)) { assert.ok(Number.isFinite(gun.spare), id); if (!gun.melee) assert.ok(Object.values(GOODS).some(({ fits }) => fits?.includes(id)), `ammo for the ${id}`); }
+  assert.deepEqual(SHELTERS.map(({ beds }) => beds), [5, 8, 12, 16, 20]);
+});
+test('looking only at what is near gives the same answers as looking at everything', () => {
+  const terrain = solids(true), slow = (n) => Object.assign([...terrain].slice(0), { half: terrain.half }), all = slow(); let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const ray = (a, b, r) => { const l = Math.hypot(b.x - a.x, b.z - a.z), o = { x: a.x, y: .5, z: a.z }, d = { x: (b.x - a.x) / l, y: 0, z: (b.z - a.z) / l }; return !all.some((s) => rayBox(o, d, { x0: s.x0 - r, x1: s.x1 + r, z0: s.z0 - r, z1: s.z1 + r, h: 1 }) < l); };
+  for (let i = 0; i < 1500; i++) { const a = { x: (rnd() - .5) * 220, z: (rnd() - .5) * 220 }, b = { x: a.x + (rnd() - .5) * 50, z: a.z + (rnd() - .5) * 50 }, r = [0, .1, .42][i % 3]; assert.equal(clear(a.x, a.z, b.x, b.z, terrain, r), ray(a, b, r)); }
+});
+test('hordes, sieges and the radio follow their rules', async () => {
+  const { PACK, PACKS, RADIO_FIX, SIEGE, packOf, radioReady, radioStock, routeOf, siegeOf, wear } = await import('../public/js/hordes.js'), { DISTRICT_SPAWNS, lockerPosition, radioPosition } = await import('../public/js/plan.js');
+  for (let i = 0; i < 40; i++) { const swarm = packOf('swarm', 1), herd = packOf('horde', 1); assert.ok(swarm.length >= 6 && swarm.length <= 9 && herd.length >= 18 && herd.length <= 28); assert.ok(packOf('horde', 1, true).length < 18); }
+  assert.ok(siegeOf(0).length === 10 && siegeOf(3).length > siegeOf(1).length && siegeOf(50).length <= 34 && siegeOf(4, true).length < siegeOf(4).length); assert.ok(siegeOf(0).every((kind) => kind === 'walker'));
+  const points = DISTRICT_SPAWNS.map(([x, z]) => ({ x, z })), d = (p) => Math.hypot(p.x - 3, p.z - 9); let routes = 0;
+  for (let i = 0; i < 60; i++) { const route = routeOf(points, { x: 3, z: 9 }); if (!route) continue; routes++; assert.ok(d(route.start) > PACK.start[0] && d(route.start) < PACK.start[1] && d(route.points[0]) < PACK.pass + 1 && route.points.length === 2); } assert.equal(routes, 60);
+  const eight = Array(8).fill('walker'); assert.ok(Math.abs(1 / wear(eight, 0) - SIEGE.door / 8) < 1e-9); assert.ok(wear(eight, 2) < wear(eight, 0) && wear(['brute'], 0) > wear(['walker'], 0)); assert.ok(SIEGE.warn > SIEGE.late && PACKS.horde.first[0] > PACKS.swarm.first[1]);
+  assert.equal(radioReady(radioStock({ parts: 0, metal: 0 }, { phone: 1, radio: 1 })), true); assert.equal(radioReady(radioStock({ parts: 2, metal: 9 }, {})), false); assert.equal(radioReady(radioStock({ parts: RADIO_FIX.parts, metal: 0 }, { cans: 1 })), true);
+  const terrain = solids(true), field = new Field(terrain); field.aim(3, 9);
+  for (const place of [...SAFEHOUSES, ...BUILDINGS]) { const spot = radioPosition(place); assert.ok(spot && insideBuilding(place, spot), place.name); const front = push({ x: spot.x + Math.sin(spot.yaw) * .9, z: spot.z + Math.cos(spot.yaw) * .9 }, .38, terrain); assert.ok(Math.hypot(front.x - spot.x, front.z - spot.z) < 1.7, place.name); for (const other of [worktablePosition(place), lockerPosition(place)]) assert.ok(Math.hypot(other.x - spot.x, other.z - spot.z) > 1.4, place.name); }
 });

@@ -7,8 +7,8 @@ export class Kit {
   constructor() { this.list = []; this.base = new T.Matrix4(); }
   /** Everything fn adds stands at x, z and is turned by ry. */
   at(x, y, z, ry, fn) { const old = this.base; this.base = old.clone().multiply(new T.Matrix4().makeRotationY(ry).setPosition(x, y, z)); fn(this); this.base = old; return this; }
-  add(color, geo, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, s = 1, pat = 0 } = {}) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3), p = new Float32Array(n).fill(pat); paint.set(color);
+  add(color, geo, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, s = 1, pat = 0, lum = 1 } = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, c = new Float32Array(n * 3), p = new Float32Array(n).fill(pat); paint.set(color).multiplyScalar(lum); // lum: for what faces down, where no light comes from
     for (let i = 0; i < n; i++) paint.toArray(c, i * 3); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     g.setAttribute('color', new T.BufferAttribute(c, 3)); g.setAttribute('pat', new T.BufferAttribute(p, 1));
     g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new T.Vector3(...s) : new T.Vector3(s, s, s)).premultiply(this.base)); this.list.push(g); return this;

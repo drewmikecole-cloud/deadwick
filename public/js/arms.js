@@ -42,6 +42,7 @@ export class Arms {
   }
   show(id) { this.id = id; this.melee = !!GUNS[id].melee; this.slash = 0; this.swap = 0; for (const [k, m] of Object.entries(this.models)) m.visible = k === id; }
   fire() { if (this.melee) { this.slash = 1; return; } this.kick = 1; this.lit = GUNS[this.id].quiet ? 0 : .05; if (this.id === 'shotgun') this.pump = 1; this.flash.material.rotation = Math.random() * 6; }
+  swing() { this.slash = 1; }
   /** reload: 0 when not reloading, else how far (0..1). */
   step(dt, { walk, speed, look, aiming, reload, down }) {
     this.kick = Math.max(0, this.kick - dt * (this.id === 'shotgun' ? 3.2 : 8)); this.lit -= dt; this.swap = Math.min(1, this.swap + dt * 4); this.pump = Math.max(0, this.pump - dt * 1.7); this.aim += ((aiming && !reload ? 1 : 0) - this.aim) * Math.min(1, dt * 14); this.sway.x += (Math.max(-1, Math.min(1, look.x * 14)) - this.sway.x) * Math.min(1, dt * 9); this.sway.y += (Math.max(-1, Math.min(1, look.y * 14)) - this.sway.y) * Math.min(1, dt * 9);
@@ -50,6 +51,12 @@ export class Arms {
     this.hold.rotation.set(k * (this.id === 'shotgun' ? .26 : .13) - dip * .45 - (1 - this.swap) * .8 - this.run * .28, -this.sway.x * .06 + this.run * .5 + dip * .3, dip * .5 - this.sway.x * .05);
     if (this.melee) { this.slash = Math.max(0, this.slash - dt / GUNS[this.id].every); const s = swingAt(1 - this.slash || 1, this.arc); const tool = this.models[this.id].children[0]; // it turns in the hand; the arm only follows a little
       tool.rotation.set(s[0] - .3, 0, .1 + s[1] * .9); this.hold.rotation.x += s[0] * .12; this.hold.rotation.y += s[1] * .3; this.hold.position.x += s[2]; this.hold.position.y -= s[0] * .05; this.hold.position.z += s[0] * .09; }
+    else if (this.slash > 0) {
+      this.slash = Math.max(0, this.slash - dt / .56);
+      const swing = Math.sin((1 - this.slash) * Math.PI);
+      this.hold.rotation.y -= swing * .85; this.hold.rotation.z += swing * .29;
+      this.hold.position.z -= swing * .18;
+    }
     const m = this.models[this.id].userData.moving; if (m) { if (this.id === 'shotgun') m.position.z = Math.sin(Math.max(0, Math.min(1, (this.pump - .1) / .6)) * PI) * .11 + (reload ? Math.abs(Math.sin(reload * 18)) * .02 : 0); else m.position.y = -Math.sin(Math.max(0, Math.min(1, (reload - .12) / .66)) * PI) * .32; }
     const t = TIP[this.id]; this.flash.position.set(0, t[0], t[1] - .03); this.flash.visible = this.lit > 0; this.flash.scale.setScalar(this.id === 'shotgun' ? .46 : .28); this.flashLight.intensity = this.lit > 0 ? 1.6 : 0; this.flashLight.position.copy(this.hold.position).add(P.set(0, .05, t[1]));
   }

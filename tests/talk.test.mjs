@@ -52,9 +52,9 @@ test('no wording and no reply can make an item that is not there', () => {
 });
 test('someone who was helped remembers it and joins; a loyal guard never does, but says what would help', () => {
   const npc = loner(), world = worldOf({ medicine: 1 });
-  assert.equal(rulings(npc, world).join.agrees, false);
+  assert.ok(rulings(npc, world).join.agrees, 'nobody asks a price for joining');
   const yes = { say: 'Sure', reading: 'recruit', action: { type: 'join' } };
-  assert.ok(vet(npc, yes, rulings(npc, world), world).bad, 'the writer cannot decide it alone');
+  assert.ok(vet(npc, yes, rulings(npc, { ...world, room: false }), world).bad, 'the writer cannot decide it alone');
   assert.equal(settle(npc, { give: [], want: [{ item: 'medicine', qty: 1 }] }, world).kind, 'favor');
   wake(npc, 4); Object.assign(world, { day: 4 });
   const later = rulings(npc, world);
@@ -116,4 +116,19 @@ test('the server asks Claude in the documented shape, only for its own page, and
     answer = { status: 401 }; const locked = await post(); assert.equal(locked.status, 503); assert.equal((await locked.json()).error, 'not signed in');
     assert.match(await (await fetch(at + '/')).text(), /data-npc-ai/);
   } finally { console.error = errors; game.closeAllConnections(); fake.closeAllConnections(); game.close(); fake.close(); }
+});
+test('relationships are pair-specific, persistent, and harder to build with grumps', async () => {
+  const { bond, relationship } = await import('../public/js/relationships.js');
+  const book = {}, player = { id: 'a', persona: 'watchful' }, grump = { id: 'b', persona: 'grump' }, joker = { id: 'c', persona: 'joker' };
+  for (const other of [grump, joker]) {
+    assert.ok(bond(book, player, other, 'chat', { day: 1, topic: 'How are you?' }));
+    assert.equal(bond(book, player, other, 'chat', { day: 1, topic: 'How are you!' }), false);
+    bond(book, player, other, 'travel', { seconds: 120 });
+    bond(book, other, player, 'fight');
+  }
+  const saved = JSON.parse(JSON.stringify(book)), trusted = relationship(saved, player, joker);
+  assert.ok(trusted.points > relationship(saved, grump, player).points);
+  assert.deepEqual([trusted.chats, trusted.travel, trusted.fights], [1, 120, 1]);
+  assert.equal(relationship(saved, joker, grump).points, 0);
+  assert.equal(relationship(saved, player, { id: 'new-id', socialId: grump.id }).chats, 1);
 });

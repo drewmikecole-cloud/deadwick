@@ -41,11 +41,11 @@ try {
   await press('e');
   await press('c');
   assert.match(await community.locator('#base').textContent(), /Crossroads Camp Level 1/);
-  assert.ok(await community.locator('[data-manage="recruit"]').isDisabled());
+  assert.match(await community.locator('#community-summary').textContent(), /3\/5 members/); assert.ok(await community.locator('[data-manage="recruit"]').isEnabled(), 'a level 1 base has room for five');
   await community.locator('[data-manage="upgrade"]').click();
   await community.locator('[data-manage="recruit"]').click();
   assert.equal(await community.locator('.survivor').count(), 4);
-  assert.match(await community.locator('#community-summary').textContent(), new RegExp(`4 survivors · ${supplies - 7} suppl(?:y|ies) · 4/4 beds filled`));
+  assert.match(await community.locator('#community-summary').textContent(), new RegExp(`4 survivors · ${supplies - 7} suppl(?:y|ies) · 4/8 members`));
   await community.locator('[data-survivor="3"]').click();
   assert.equal(await community.locator('.survivor.active button').getAttribute('data-survivor'), '3');
   await community.close();
@@ -115,7 +115,7 @@ try {
   assert.ok(party.spawn.every((d) => d < 4) && party.trailing.every((d) => d < 4), JSON.stringify(party));
   // melee first; guns are found, and a safe needs its code
   const guns = await campaign.evaluate(async () => {
-    const { SAFES, CORPSES, GLOVE_BOXES } = await import('./js/plan.js'), { noteOf, safeCode, GUNS } = await import('./js/rules.js');
+    const { SAFES, CORPSES, GLOVE_BOXES } = await import('./js/plan.js'), { noteOf, safeCode, gunAt, GUNS } = await import('./js/rules.js');
     const back = { x: DW.me.x, z: DW.me.z, yaw: DW.me.yaw }, out = { start: Object.keys(DW.me.own) }, ask = () => document.getElementById('ask').textContent;
     const at = (spot, dx = 0, dz = 1.1) => { Object.assign(DW.me, { x: spot.x + dx, z: spot.z + dz, yaw: Math.atan2(dx, dz), pitch: 0, vx: 0, vz: 0, health: DW.me.most }); DW.horde.clear(); DW.step(1 / 60); };
     const use = () => { DW.input.pressed.add('use'); DW.step(1 / 60); };
@@ -129,7 +129,7 @@ try {
     const safe = SAFES[0], { seed } = DW.arsenal(), note = noteOf(safe, seed), code = safeCode(seed, safe.id), away = safe.door;
     at(safe, 0, away * 1.1); out.locked = ask(); use(); out.still = DW.arsenal().found.length;
     at(note, note.wall ? 0 : Math.sign(safe.x + 2.3 - note.x), note.wall ? -away : 0); out.note = ask(); use(); out.code = code;
-    at(safe, 0, away * 1.1); out.known = ask(); use(); DW.step(1 / 60); out.open = ask(); use(); out.long = DW.me.gun;
+    at(safe, 0, away * 1.1); out.known = ask(); use(); DW.step(1 / 60); out.open = ask(); use(); out.long = DW.me.gun; out.expected = gunAt(safe, seed);
     DW.horde.clear(); Object.assign(DW.me, back, { infectedUntil: null, health: DW.me.most });
     for (let i = 0; i < 1200; i++) { Object.assign(DW.me, back, { vx: 0, vz: 0, health: DW.me.most }); DW.step(1 / 60); DW.horde.clear(); }
     return out;
@@ -137,7 +137,42 @@ try {
   assert.equal(guns.start.length, 1); assert.ok(guns.melee && guns.killed && guns.unhurt, JSON.stringify(guns)); assert.equal(guns.far, 65);
   assert.match(guns.body, /Take Pistol from body/); assert.deepEqual(guns.pistol, ['pistol', 12]); assert.match(guns.glove, /Search glove compartment/);
   assert.match(guns.locked, /Find the code in this house/); assert.equal(guns.still, 1); assert.match(guns.note, /Read the note/);
-  assert.ok(guns.known.includes(guns.code), JSON.stringify(guns)); assert.match(guns.open, /from the safe/); assert.ok(['shotgun', 'rifle', 'crossbow', 'carbine', 'hunting'].includes(guns.long), guns.long);
+  assert.ok(guns.known.includes(guns.code), JSON.stringify(guns)); assert.match(guns.open, /from the safe|Search gun safe/); assert.equal(guns.long, guns.expected ?? 'pistol');
+  const access = await campaign.evaluate(async () => {
+    const { BUILDINGS, carKeyPlace, entryWindow, houseKeyPlace, insideBuilding } = await import('./js/plan.js');
+    const { toCar } = await import('./js/cars.js');
+    const saved = { x: DW.me.x, z: DW.me.z, yaw: DW.me.yaw };
+    const at = (point, target = point) => {
+      Object.assign(DW.me, { x: point.x, z: point.z, yaw: Math.atan2(point.x - target.x, point.z - target.z), vx: 0, vz: 0 });
+      DW.horde.clear(); DW.step(1 / 60);
+      return document.getElementById('ask').textContent;
+    };
+    const use = () => { DW.input.pressed.add('use'); DW.step(1 / 60); };
+    const home = BUILDINGS.find((site) => site.id === 'old-home-0'), rug = houseKeyPlace(home, 'rug');
+    const blockedHouse = DW.solids.some((wall) => wall.house?.id === home.id);
+    const rugPrompt = at(rug); use();
+    const housePrompt = at(rug); use();
+    const openedHouse = !DW.solids.some((wall) => wall.house?.id === home.id);
+    const next = BUILDINGS.find((site) => site.id === 'old-home-1'), window = entryWindow(next);
+    const windowPrompt = at(window.outside, window); use();
+    const climbPrompt = at(window.outside, window); use();
+    const inside = insideBuilding(next, DW.me);
+    const car = DW.cars()[1], driver = toCar(car, { x: 1.5, z: 0 });
+    const lockedCar = at(driver, car);
+    const spot = carKeyPlace(1), keyPrompt = at(spot); use();
+    const carPrompt = at(driver, car); use();
+    const openedCar = DW.arsenal().found.includes('unlocked:car:1');
+    at(saved);
+    return { blockedHouse, rugPrompt, housePrompt, openedHouse, windowPrompt, climbPrompt, inside, lockedCar, keyPrompt, carPrompt, openedCar };
+  });
+  assert.ok(access.blockedHouse && access.openedHouse && access.inside && access.openedCar, JSON.stringify(access));
+  assert.match(access.rugPrompt, /Search the doormat/);
+  assert.match(access.housePrompt, /Unlock Alder Cottage/);
+  assert.match(access.windowPrompt, /Break window/);
+  assert.match(access.climbPrompt, /Climb through window/);
+  assert.match(access.lockedCar, /locked.*Search a body/);
+  assert.match(access.keyPrompt, /Search body for a car key/);
+  assert.match(access.carPrompt, /Unlock/);
   // the quick menu switches without orders until there is a base
   await campaign.keyboard.press('t'); await campaign.evaluate(() => DW.step(1 / 60));
   assert.equal(await campaign.locator('#squad-list .pick').count(), 3);
@@ -194,7 +229,7 @@ try {
   await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   const siege = await campaign.evaluate(() => window.siege);
   assert.match(siege.table, /Use Crafting Table/);
-  assert.match(siege.blocked, /Clear the building/);
+  assert.match(siege.blocked, /Clear the infected.*rooms cleared/);
   assert.deepEqual([siege.entered, siege.hurt, siege.infected], [0, 0, null], JSON.stringify(siege));
   assert.ok(siege.near >= 2, 'the dead gather at the door ' + JSON.stringify(siege));
   assert.match(siege.status, /Doors secured/);
@@ -205,15 +240,21 @@ try {
     const frames = (count, hold) => { for (let i = 0; i < count; i++) { if (hold) { Object.assign(DW.me, hold, { vx: 0, vz: 0 }); DW.horde.clear(); } DW.step(1 / 60); } }, out = {};
     const [mate] = DW.squad(), ask = () => document.getElementById('ask').textContent;
     const face = () => { const p = DW.squad()[0]; Object.assign(DW.me, { x: p.x, z: p.z + 1.5, yaw: 0, vx: 0, vz: 0 }); };
-    face(); frames(1); out.ask = ask(); DW.input.pressed.add('use'); frames(1); out.after = DW.squad().map((p) => p.order);
+    face(); frames(1); out.ask = ask(); DW.input.pressed.add('use'); frames(1);
+    const order = document.getElementById('talk-order');
+    out.follow = order.textContent;
+    order.click(); DW.talk.close(); out.after = DW.squad().map((p) => p.order);
     frames(500, { x: 3, z: 9 }); out.out = DW.squad().map((p) => [p.inBase, Math.hypot(p.x - 3, p.z - 9) < 4]);
     face(); frames(1); out.send = ask(); DW.input.pressed.add('use'); frames(1);
+    out.back = order.textContent;
+    order.click(); DW.talk.close();
     frames(700, { x: 3, z: 9 }); out.home = DW.squad().map((p) => p.inBase); out.name = mate.name;
     DW.horde.clear(); Object.assign(DW.me, { infectedUntil: null, health: DW.me.most });
     DW.input.pressed.add('squad'); DW.step(1 / 60);
     return out;
   });
-  assert.match(orders.ask, /Ask .+ to follow you/); assert.match(orders.send, /Send .+ back to base/);
+  assert.match(orders.ask, /Talk to .+Community member/); assert.match(orders.send, /Talk to .+Community member/);
+  assert.deepEqual([orders.follow, orders.back], ['Follow me', 'Go back to base']);
   assert.deepEqual([orders.after, orders.out, orders.home], [['follow', 'base'], [[false, true], [true, false]], [true, true]], JSON.stringify(orders));
   await campaign.getByRole('button', { name: 'Everyone follow me' }).click();
   assert.deepEqual(await campaign.evaluate(() => DW.squad().map((p) => p.order)), ['follow', 'follow']);
@@ -278,7 +319,10 @@ try {
   await campaign.getByRole('button', { name: 'Back', exact: true }).click();
   await campaign.getByRole('button', { name: 'Continue Save 1', exact: true }).click();
   assert.deepEqual(await campaign.evaluate(() => DW.squad().map((p) => [p.order, p.inBase])), [['base', true]]);
-  assert.deepEqual(await campaign.evaluate(() => [DW.state(), DW.me.name, DW.me.look.outfit, DW.me.own.pistol.spare === Infinity, Object.keys(DW.me.own).length, DW.arsenal().found.length]), ['play', 'Rook <Signal>', 1, true, 3, 4]);
+  const reopened = await campaign.evaluate(() => [DW.state(), DW.me.name, DW.me.look.outfit, DW.me.own.pistol.spare > 0 && DW.me.own.pistol.spare <= 60]);
+  assert.deepEqual(reopened, ['play', 'Rook <Signal>', 1, true]);
+  const searchFlags = await campaign.evaluate(() => DW.arsenal().found);
+  for (const id of ['key:house:old-home-0', 'unlocked:house:old-home-0', 'broken:house:old-home-1', 'key:car:1', 'unlocked:car:1']) assert.ok(searchFlags.includes(id), id);
   await campaign.evaluate(() => { DW.input.pressed.add('community'); DW.step(1 / 60); });
   await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   assert.match(await campaign.locator('#community-summary').textContent(), /2\/3 claims/);
@@ -328,7 +372,7 @@ try {
     put(3, 12, 0); DW.input.keys.add('KeyW'); run(60); DW.input.keys.clear(); out.walked = 12 - me.z; me.own.rifle.clip = 3; DW.input.pressed.add('reload'); run(130); out.clip = me.own.rifle.clip;
     DW.horde.clear(); me.health = me.most; put(3, 12, 0); DW.spawnAt('walker', 3, 5, 9999); let t = 0; while (me.health === me.most && t++ < 1500) DW.step(1 / 60); out.bitten = t; for (let i = 0; i < 6; i++) DW.spawnAt('brute', i, 9, 9999); t = 0; while (DW.state() === 'play' && t++ < 3000) DW.step(1 / 60); out.over = DW.state(); DW.draw(); out.best = JSON.parse(localStorage.getItem('deadwick.best')); run(30); DW.go(); out.again = [DW.state(), me.health, me.points, me.gun]; return out;
   });
-  assert.equal(r.started, 'play'); assert.equal(r.wave, 1); assert.ok(r.killed && r.kills === 1 && r.points > 0, JSON.stringify(r)); assert.deepEqual(r.own, ['pistol', 'shotgun', 'rifle']); assert.ok([125, 150].includes(r.most)); assert.equal(r.left, 5000 - 750 - 1500 - 400 - 1000); assert.ok(r.walked > 2.5, 'walks'); assert.equal(r.clip, 30); assert.ok(r.bitten < 1500, 'a zombie reaches you'); assert.equal(r.over, 'over'); assert.ok(r.best.wave >= 1); assert.deepEqual(r.again, ['play', r.again[1] === 125 ? 125 : 100, 0, 'pistol']);
+  assert.equal(r.started, 'play'); assert.equal(r.wave, 1); assert.ok(r.killed && r.kills === 1 && r.points > 0, JSON.stringify(r)); assert.deepEqual(r.own.sort(), ['bat', 'pistol', 'rifle', 'shotgun']); assert.ok([125, 150].includes(r.most)); assert.equal(r.left, 5000 - 750 - 1500 - 400 - 1000); assert.ok(r.walked > 2.5, 'walks'); assert.equal(r.clip, 30); assert.ok(r.bitten < 1500, 'a zombie reaches you'); assert.equal(r.over, 'over'); assert.ok(r.best.wave >= 1); assert.deepEqual(r.again, ['play', r.again[1] === 125 ? 125 : 100, 0, 'pistol']);
   await p.close(); const c = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), q = await c.newPage(); q.on('pageerror', (e) => bad.push(e.stack)); await q.goto('http://127.0.0.1:8012/deadwick/'); await q.waitForFunction(() => window.DW); await q.tap('#play'); assert.equal(await q.evaluate(() => DW.state()), 'play'); assert.ok(await q.isVisible('[data-do=fire]')); await q.tap('[data-do=pause]'); await q.waitForFunction(() => DW.state() === 'paused', null, { timeout: 20000 }); await q.tap('#play'); assert.equal(await q.evaluate(() => DW.state()), 'play');
   assert.deepEqual(bad, []); console.log('Smoke test passed', JSON.stringify(r));
 } finally { await b.close(); s.close(); }

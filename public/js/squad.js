@@ -2,6 +2,7 @@
 import { GUNS, SQUAD, INFECTION_SECONDS, clear, push, infectionTime } from './rules.js';
 import { COURAGE, PERSONAS, isChild } from './natures.js';
 import { escapeText, portrait } from './campaign.js';
+import { relationshipActivity } from './relationships.js';
 
 const way = { x: 0, z: 0 };
 const turnTo = (member, x, z, dt) => {
@@ -66,9 +67,10 @@ export function placeNames(places) {
   });
 }
 /** Vitals, skills, record and weapons of the one you picked. */
-export function drawCard({ member, person, you, leads, day, elapsed, status }) {
+export function drawCard({ member, person, you, leads, day, elapsed, status, rapport }) {
   const infected = person.infectedUntil !== null, left = person.infectedUntil - elapsed, health = Math.ceil(person.health), { kills, heads, since } = member.record;
   $('squad-card').innerHTML = `<h3>${escapeText(member.name)}</h3><p class="card-status">${you ? 'You are playing as them' : status}${leads ? ' · Camp leader' : ''}</p>
+    ${rapport ? `<h4>Relationship</h4>${bar(rapport.name, `${rapport.points} / 100`, rapport.points / 100, 'good')}<p class="card-trait">${relationshipActivity(rapport)}</p>` : ''}
     <h4>Vitals</h4>
     ${bar('Health', `${health} / ${person.most}`, person.health / person.most, person.health / person.most > .5 ? 'good' : person.health / person.most > .25 ? 'fair' : 'bad')}
     ${bar('Infection', infected ? `${infectionTime(left)} left` : 'None', infected ? 1 - left / INFECTION_SECONDS : 0, 'bad')}

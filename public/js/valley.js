@@ -1,5 +1,72 @@
-// The land around Deadwick: mountains, the dry lake, the prison grounds and the farms. Shapes and places only, no drawing.
-export const VALLEY_HALF = 200;
+// The land around Hope City: mountains, the dry lake, the prison grounds, farms, beach, pier, golf course, zoo and aquarium. Shapes and places only, no drawing.
+export const VALLEY_HALF = 370;
+export const PONDS = [
+  { id: 'millpond', name: 'Millpond', x: -224, z: 63, rx: 19, rz: 13 },
+  { id: 'reedwater', name: 'Reedwater Pond', x: 216, z: 89, rx: 18, rz: 12 },
+  { id: 'quarry-pool', name: 'Quarry Pool', x: -61, z: 226, rx: 18, rz: 12 },
+  { id: 'golf-hazard', name: 'Clubhouse Hazard', x: -306, z: 124, rx: 16, rz: 10 },
+];
+// Southern Hope City Beach, Oceanfront & Pier
+export const BEACH = { zSand: 298, zWater: 332, x0: -338, x1: 338 };
+export const PIER = { x: 30, z0: 296, z1: 356, w: 18 };
+import { TOWN_SIGNS } from './town-signs.js';
+
+export const WELCOME_SIGNS = [
+  { x: 0, z: -102, yaw: 0, sub: 'Welcome to Hope City', logo: 'hope_city_logo' },
+  { x: 0, z: 290, yaw: Math.PI, sub: 'Beach & Harbor' },
+  { x: -272, z: 0, yaw: Math.PI / 2, sub: 'Westgate' },
+  { x: 272, z: 0, yaw: -Math.PI / 2, sub: 'Zoo & Eastside' },
+  ...TOWN_SIGNS
+];
+export const GOLF_COURSE = {
+  x0: -346, x1: -284, z0: -10, z1: 215,
+  fairways: [
+    { x: -315, z: 18, rx: 22, rz: 24 },
+    { x: -318, z: 96, rx: 24, rz: 28 },
+    { x: -312, z: 170, rx: 26, rz: 30 },
+  ],
+  greens: [
+    { x: -306, z: 32, rx: 9, rz: 8 },
+    { x: -322, z: 152, rx: 10, rz: 8 },
+    { x: -298, z: 194, rx: 9, rz: 7 },
+  ],
+  bunkers: [
+    { x: -298, z: 22, rx: 5, rz: 3.5 },
+    { x: -334, z: 146, rx: 6, rz: 3.8 },
+    { x: -304, z: 184, rx: 5, rz: 3.2 },
+  ],
+  flags: [[-306, 32], [-322, 152], [-298, 194]],
+};
+export const ZOO = {
+  x0: 288, x1: 344, z0: -96, z1: 28,
+  gate: { x: 288, z: -30, w: 9 },
+  gorilla: { x: 314, z: -36, w: 30, d: 28 },
+  pens: [
+    { name: 'Savanna', x: 314, z: -64, w: 28, d: 18 },
+    { name: 'Big Cats', x: 314, z: -8, w: 28, d: 18 },
+  ],
+};
+export const AQUARIUM_TANK = {
+  whale: { x: 56, z: 277, w: 14, d: 8, h: 4.5 },
+  side: { x: 44, z: 275, w: 6, d: 10, h: 3.2 },
+};
+// Rectangles shared by the world and the paper map: x, z, width, depth.
+export const OUTER_ROADS = [
+  [221, 0, 70, 10], [228, 47, 8, 94], [214, -39, 8, 78],
+  [-218, 47, 8, 84], [-162, 46, 115, 8], [-222, -13, 8, 38],
+  [-206, 92, 8, 170], [-145, 194, 115, 8], [-28, 194, 125, 8],
+  [93, 166, 8, 132], [54, 194, 78, 8], [145, 228, 110, 8],
+  [212, 171, 8, 114],
+  // Expanded Hope City ring roads & coastal boardwalk
+  [0, 294, 650, 10], // Coastal Beach Boardwalk
+  [-278, 34, 8, 530], // Westgate / Golf Course Avenue
+  [278, 50, 8, 500], // Zoo / Eastside Avenue
+  [-244, 46, 76, 8], // Mill Creek -> Westgate
+  [-248, 194, 68, 8], // Cedar -> Golf
+  [254, 0, 56, 8], // Reedwater -> Zoo
+  [256, 228, 52, 8], // Reedwater -> Eastside
+  [30, 304, 8, 20], // Boardwalk -> Pier Base
+];
 export const LAKE = { x: 0, z: 150, rx: 88, rz: 34, bank: 6, high: 2.6 };
 /** The way up through the northern mountains, and the clearing at the end of it. */
 export const PASS = { half: 7, points: [[0, -98], [0, -126], [-26, -146], [-10, -168], [32, -166]], clearing: { x: 46, z: -166, r: 19 } };
@@ -15,6 +82,8 @@ export const FARMS = [
   farm('harrow', 'Harrow Farm', 150, 1, -80, -82, { x: 152, z: -40, w: 60, d: 34 }, 'corn'),
   farm('sorrel', 'Sorrel Farm', 150, -1, 24, 26, { x: 152, z: 65, w: 60, d: 40 }, 'wheat'),
   farm('dunmore', 'Dunmore Farm', 147, 1, 104, 106, { x: 150, z: 150, w: 60, d: 46 }, 'pumpkin'),
+  farm('bracken', 'Bracken Farm', -158, 1, 213, 213, { x: -162, z: 247, w: 56, d: 28 }, 'corn'),
+  farm('alder', 'Alder Creek Farm', 149, -1, 198, 198, { x: 152, z: 249, w: 52, d: 24 }, 'wheat'),
 ];
 FARMS[1].mill.z = 40; FARMS[1].tractor.z = 38;
 export const FARM_LANE = { x: 114, z0: -92, z1: 172 };
@@ -33,10 +102,15 @@ const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i,
 const toLine = (x, z, points) => Math.min(...points.slice(1).map(([bx, bz], i) => { const [ax, az] = points[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }));
 /** How far into the rock a point is; nothing or less is open ground. */
 export function depth(x, z) {
-  const ragged = (noise(x / 9, z / 9) - .5) * 7, edge = Math.max(Math.abs(x), Math.abs(z)) - 193 + ragged * .7;
+  const ragged = (noise(x / 9, z / 9) - .5) * 7;
+  // Open south edge to Hope City Beach & Ocean; mountains ring west, east and north
+  const southWall = z > 220 ? -999 : Math.abs(z) - (VALLEY_HALF - 7) + ragged * .7;
+  const edge = Math.max(Math.abs(x) - (VALLEY_HALF - 7) + ragged * .7, southWall);
   const { half, points, clearing } = PASS;
   const north = Math.min(-114 - z + ragged, Math.min(toLine(x, z, points) - half, Math.hypot(x - clearing.x, z - clearing.z) - clearing.r) + Math.max(0, ragged) * .6);
-  return Math.max(edge, north, ...CRAGS.map(([cx, cz, r]) => r - Math.hypot(x - cx, z - cz) + ragged));
+  // Keep outer Westgate / Zoo lanes clear of the north cliff overhang
+  const clearOuter = (x < -270 && z > -110) || (x > 270 && z > -110) ? -999 : north;
+  return Math.max(edge, clearOuter, ...CRAGS.map(([cx, cz, r]) => r - Math.hypot(x - cx, z - cz) + ragged));
 }
 /** The height of the mountains above the valley floor. */
 export function rise(x, z) {
@@ -68,7 +142,7 @@ function steep() {
 }
 /** Four sides of a fence with a gap in the middle of each. */
 export const fenceOf = ({ x, z, w, d }) => [-1, 1].flatMap((s) => [-1, 1].flatMap((e) => [
-  { x: x + e * (w / 4 + 1), z: z + s * d / 2, w: w / 2 - 2, d: .16 }, { x: x + s * w / 2, z: z + e * (d / 4 + 1), w: .16, d: d / 2 - 2 },
+  { x: x + e * (w / 4 + 1), z: z + s * d / 2, w: w / 2 - 2, d: .26 }, { x: x + s * w / 2, z: z + e * (d / 4 + 1), w: .26, d: d / 2 - 2 },
 ]));
 let made = null;
 /** Everything out here that you cannot walk through. */
@@ -83,6 +157,29 @@ export function valleySolids() {
   for (const { field, silo, mill, tractor } of FARMS) { for (const { x, z, w, d } of fenceOf(field)) add(x, z, w, d, 1.1); add(silo.x, silo.z, 4.6, 4.6, 13); add(mill.x, mill.z, 1.8, 1.8, 10); add(tractor.x, tractor.z, 2, 3.8, 2.2); }
   for (const [x, z] of HAY) add(x, z, 1.5, 1.5, 1.4);
   for (const [x, z, along] of BOATS) add(x, z, along ? 6.4 : 2.4, along ? 2.4 : 6.4, 1.7);
+  for (const { x, z, rx, rz } of PONDS) for (let offset = -rz + 3; offset < rz - 3; offset += 2) {
+    const width = 2 * (rx - 2) * Math.sqrt(1 - ((Math.abs(offset) + 1) / (rz - 1)) ** 2);
+    add(x, z + offset, width, 2, 1);
+  }
+  // Ocean water wall along south beach (leaving Harbor Pier walkway open!)
+  const pLeft = PIER.x - PIER.w / 2, pRight = PIER.x + PIER.w / 2;
+  add((BEACH.x0 + pLeft) / 2, BEACH.zWater + 22, pLeft - BEACH.x0, 44, 2);
+  add((pRight + BEACH.x1) / 2, BEACH.zWater + 22, BEACH.x1 - pRight, 44, 2);
+  add(PIER.x, PIER.z1 + 4, PIER.w + 2, 4, 2); // end of pier rail
+  // Pier side rails
+  for (const s of [-1, 1]) add(PIER.x + s * (PIER.w / 2 + .2), (PIER.z0 + PIER.z1) / 2, .4, PIER.z1 - PIER.z0, 1.3);
+  // Zoo Gorilla Enclosure moat/glass wall (keeps player & zombies safely outside looking in!)
+  const gz = ZOO.gorilla;
+  for (const s of [-1, 1]) add(gz.x, gz.z + s * gz.d / 2, gz.w, .6, 2.4);
+  for (const s of [-1, 1]) add(gz.x + s * gz.w / 2, gz.z, .6, gz.d, 2.4);
+  // Zoo outer perimeter fences with open entrance gate on the west side
+  add((ZOO.x0 + ZOO.x1) / 2, ZOO.z0, ZOO.x1 - ZOO.x0, .5, 2.6);
+  add((ZOO.x0 + ZOO.x1) / 2, ZOO.z1, ZOO.x1 - ZOO.x0, .5, 2.6);
+  add(ZOO.x1, (ZOO.z0 + ZOO.z1) / 2, .5, ZOO.z1 - ZOO.z0, 2.6);
+  add(ZOO.x0, (ZOO.z0 + (ZOO.gate.z - ZOO.gate.w / 2)) / 2, .5, (ZOO.gate.z - ZOO.gate.w / 2) - ZOO.z0, 2.6);
+  add(ZOO.x0, ((ZOO.gate.z + ZOO.gate.w / 2) + ZOO.z1) / 2, .5, ZOO.z1 - (ZOO.gate.z + ZOO.gate.w / 2), 2.6);
+  // Welcome sign monument posts
+  for (const ws of WELCOME_SIGNS) for (const side of [-1, 1]) add(ws.x + Math.cos(ws.yaw) * side * 3.6, ws.z - Math.sin(ws.yaw) * side * 3.6, .6, .6, 3.2);
   for (const { x, z, w, d } of DOCKS) add(x, z, w, d, 1.7);
   const right = YACHT.x + YACHT.w / 2; for (let u = 0; u < YACHT.bow; u += 2) add(right + u + 1, YACHT.z, 2, bowAt(u + .6) * 2, YACHT.h + 2);
   add(YACHT.x - YACHT.w / 2 - YACHT.stern / 2, YACHT.z, YACHT.stern, YACHT.d - 2, 1.2);

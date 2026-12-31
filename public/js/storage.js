@@ -5,7 +5,7 @@ import { GOODS, GUNS, MATERIALS, SCRAP_ITEMS } from './rules.js';
 export const STORE = { pack: 10, helper: 4, trunk: 6, locker: 100, reach: 1.9 };
 /** One to a person. slots: how many more stacks that lets your group carry. */
 export const BAGS = { 1: { name: 'Small backpack', slots: 4 }, 2: { name: 'Hiking backpack', slots: 7 }, 3: { name: 'Military backpack', slots: 10 } };
-const STACKS = { food: 5, snack: 8, water: 6, bandage: 6, pills: 6, medicine: 4, firstaid: 2, ammo: 5, rounds: 90, shells: 36, bolts: 24, kit: 2, gas: 1 };
+const STACKS = { food: 5, snack: 8, water: 6, bandage: 6, pills: 6, medicine: 4, firstaid: 2, ammo: 5, nines: 60, rounds: 90, shells: 36, bolts: 24, kit: 2, gas: 1 };
 export const stackOf = (id) => id in MATERIALS ? 20 : STACKS[id] ?? (id in SCRAP_ITEMS ? 6 : 1);
 export const slotsFor = (id, qty) => Math.ceil(qty / stackOf(id));
 /** The part of what you carry that this thing is counted in. */

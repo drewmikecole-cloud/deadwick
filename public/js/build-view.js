@@ -15,6 +15,14 @@ const shapes = {
   radio(k) { k.box('#6d5237', 1, .06, .6, 0, .74, 0, { pat: 1 }); for (const x of [-.44, .44]) for (const z of [-.24, .24]) k.box('#4b3826', .07, .74, .07, x, .37, z); k.box('#4a5a4c', .62, .34, .3, -.08, .95, 0).box('#1c2224', .24, .14, .02, -.2, 1, .155).box('#e0a94a', .2, .1, .01, -.2, 1, .168); for (const x of [.02, .12]) k.rod('#c9c2a8', .035, .035, .03, x, .9, .16, 12, { rx: Math.PI / 2 }); k.rod('#9aa3a4', .008, .008, 1.5, .18, 1.8, -.1, 5).box('#23282b', .09, .16, .06, .36, .86, .1).rod('#23282b', .11, .11, .05, -.34, .8, .16, 14); },
   fire(k) { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; k.ball(i % 2 ? '#6b6a66' : '#5a5956', .13, Math.cos(a) * .48, .08, Math.sin(a) * .48, [1, .75, 1], 7); } for (let i = 0; i < 4; i++) k.rod('#4a3322', .05, .06, .7, 0, .16, 0, 6, { rz: 1.25, ry: i * .8 }); },
 };
+/** The radio of your base. Broken it hangs open, with its insides out; fixed it glows. */
+export function radioView(scene, paint) {
+  const root = new T.Group(), set = new Kit(), loose = new Kit(); shapes.radio(set);
+  loose.box('#2b3230', .5, .03, .28, .2, .8, .26, { ry: .4 }).box('#4a5a4c', .3, .02, .3, -.42, .79, .2, { rz: .3 }); for (let i = 0; i < 5; i++) loose.rod(['#a8402f', '#c9a24a', '#3f6f8a'][i % 3], .008, .008, .34, -.05 + i * .07, .84, .2, 5, { rx: 1.2, rz: i * .35 - .7 }); loose.rod('#d9c9a0', .025, .025, .08, .34, .83, .2, 8).rod('#d9c9a0', .025, .025, .08, .42, .8, .3, 8, { rz: 1.5 });
+  const body = new T.Mesh(set.geometry(), paint), guts = new T.Mesh(loose.geometry(), paint), dial = new T.Mesh(new T.PlaneGeometry(.2, .1), new T.MeshBasicMaterial({ color: '#ffd27a' })), lamp = new T.Mesh(new T.SphereGeometry(.022, 10, 8), new T.MeshBasicMaterial({ color: '#ff4a3a' }));
+  dial.position.set(-.2, 1, .175); lamp.position.set(.16, 1.05, .16); body.castShadow = true; root.add(body, guts, dial, lamp); scene.add(root);
+  return (at, fixed, time) => { root.visible = !!at; if (!at) return; root.position.set(at.x, 0, at.z); root.rotation.y = at.yaw; guts.visible = !fixed; dial.visible = fixed; lamp.material.color.set(fixed ? '#7dff9a' : '#ff4a3a'); lamp.visible = fixed || Math.sin(time * 5) > 0; };
+}
 export function buildView(scene, paint) {
   const group = new T.Group(), cache = {}, live = new Map(), geometry = (id) => { if (!cache[id]) { const k = new Kit(); shapes[id](k); cache[id] = k.geometry(); } return cache[id]; };
   const glow = new T.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: .85, blending: T.AdditiveBlending, depthWrite: false }), flame = new T.ConeGeometry(.2, .75, 7).translate(0, .5, 0);

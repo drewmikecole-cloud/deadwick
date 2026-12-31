@@ -8,7 +8,7 @@ const WORDS = {
   food: 'food|canned food|cans? of food|meals?|rations?|cans', medicine: 'medicines?|packs? of medicine|meds|medkits?|antibiotics|pills?', ammo: 'ammo|ammunition|boxes? of ammo|bullets?|rounds?|shells?|bolts?',
   snack: 'snacks?', water: '(?:bottles? of )?water', bandage: 'bandages?', cloth: 'cloth|fabric', parts: 'electronic parts?|electronics', phone: '(?:dead )?phones?',
   supplies: 'suppl(?:y|ies)', metal: 'metal|scrap metal|scrap', sticks: 'sticks?', wood: 'wood|logs?|timber', utensils: 'utensils?|cookware|pots?|pans?', hardware: 'hardware', machinery: 'machinery|machine parts?|parts',
-  pistol: 'pistols?|handguns?', shotgun: 'shotguns?', rifle: '(?<!hunting )rifles?', hunting: 'hunting rifles?', carbine: 'carbines?', pills: 'painkillers?', firstaid: 'first aid(?: kits?)?', kit: 'repair kits?', gas: 'gas(?: cans?)?|gasoline|fuel', crossbow: 'crossbows?', bat: '(?:baseball )?bats?', machete: 'machetes?', crowbar: 'crowbars?',
+  pistol: 'pistols?|handguns?', shotgun: 'shotguns?', rifle: 'rifles?', hunting: 'hunting rifles?', carbine: 'carbines?', pills: 'painkillers?', firstaid: 'first aid(?: kits?)?', kit: 'repair kits?', gas: 'gas(?: cans?)?|gasoline|fuel', crossbow: 'crossbows?', bat: '(?:baseball )?bats?', machete: 'machetes?', crowbar: 'crowbars?',
 };
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, couple: 2, few: 3, some: 1, your: 1, my: 1, the: 1 };
 const FINDERS = Object.entries(WORDS).map(([item, words]) => [item, new RegExp(`(?:\\b(\\d{1,2}|${Object.keys(NUMBERS).join('|')})\\s+(?:of\\s+)?(?:(?:more|spare|extra|good|your|my|broken|bent)\\s+)*)?\\b(?:pieces? of |bundles? of )?(?:${words})\\b`, 'gi')]);
@@ -17,6 +17,7 @@ export function itemsIn(text, holder = () => 1) {
   const found = [];
   for (const [item, finder] of FINDERS) for (const match of text.matchAll(finder)) {
     if (item === 'metal' && /scrap at/.test(text)) continue;
+    if (item === 'rifle' && /hunting $/i.test(text.slice(0, match.index))) continue; // no lookbehind: older iPhones cannot read it
     const said = match[1]?.toLowerCase(), all = new RegExp(`\\ball (?:of )?(?:your|my|the)?\\s*${match[0].replace(/^(your|my|the)\s+/i, '')}`, 'i').test(text);
     found.push({ item, qty: all ? Math.max(1, holder(item)) : said ? Number(said) || NUMBERS[said] : 1, at: match.index });
   }
@@ -78,7 +79,14 @@ export function write({ npc, world, ruling, event }) {
     }[past.kind] ?? 'You again.');
     if (isChild(npc)) return says(`Are you one of the good ones? I'm ${npc.name}. I can't find anybody.`);
     if (npc.role === 'trader') return says(kind ? `Welcome. ${npc.name}'s the name, trading's the game.${need ? ` Fair warning, ${needing.toLowerCase().replace(/^i /, 'I ')}` : ''}` : `Buying or looking? ${needing}`);
-    if (npc.role === 'guard') return says(`Close enough. This is ${world.factionName} ground. State your business.`);
+    if (npc.role === 'guard') {
+      if (npc.faction === 'collectors') return says(pick(npc, [
+        `Shut your mouth and step back. This is ${world.factionName} turf. Everything inside that perimeter belongs to us — including your teeth if I feel like it.`,
+        `Look who stumbled into our yard. Drop your stuff and beg, or I'll chain you next to the biters by the gate.`,
+        `You're standing on ${world.factionName} blood. Give us a reason not to crack your skull and drag you into the cage.`,
+      ]));
+      return says(`Close enough. This is ${world.factionName} ground. State your business.`);
+    }
     return says(npc.nature.nerve < .5 ? "Whoa, easy. I'm on my own and I don't want trouble." : `You're not one of the dead, so that's a start. I'm ${npc.name}.`);
   }
   if (event.kind === 'deal') return says(event.outcome === 'favor' ? pick(npc, ["You're just giving me this? I won't forget it.", 'Nobody gives things away anymore. Thank you. I mean it.']) : event.outcome === 'passage' ? "Go on, then. You've got a day. My people won't touch you." : pick(npc, ['Done. Pleasure.', 'Fair is fair. Good trade.', "That'll do nicely."]));
@@ -86,15 +94,16 @@ export function write({ npc, world, ruling, event }) {
   if (event.kind === 'counter') return event.next ? says(`Not enough for me. ${offered(event.next)} That I could live with.`) : says('No. Not at that price.');
 
   const reading = readingOf(text);
-  if (reading === 'threat') return says({ betrayed: 'I trusted you. Look at you now.', calls: `Hear that, everyone? ${world.nearby[0] ?? 'Friends'}! We've got a problem here.`, caves: `Alright, alright! Take ${ruling.threat.take ? amount(ruling.threat.take) : 'it'} and go.`, flees: "I'm gone. Stay away from me!", stands: npc.nature.pride > .5 ? "You and whose army? I've buried worse than you." : "I'm not moving. Think hard about what you do next." }[ruling.threat.result], 'threat');
-  if (reading === 'apology') return says({ nothing: 'Sorry for what? We have no quarrel.', partly: `Words are cheap. ${need ? `${first(listing([need]))} would say it better.` : 'Show me instead.'}`, accepted: kind ? "Alright. Takes something to say that. We start over." : "Fine. Don't make me regret it." }[ruling.apology.result], 'apology');
+  const brutal = npc.faction === 'collectors';
+  if (reading === 'threat') return says({ betrayed: 'I trusted you. Look at you now.', calls: brutal ? `Ha! Hear that, boys? This worm thinks they can bark at us. Gut 'em!` : `Hear that, everyone? ${world.nearby[0] ?? 'Friends'}! We've got a problem here.`, caves: `Alright, alright! Take ${ruling.threat.take ? amount(ruling.threat.take) : 'it'} and go.`, flees: "I'm gone. Stay away from me!", stands: brutal ? `Oh, that's adorable. Keep running your mouth and I'll feed your fingers to the chained ones outside.` : npc.nature.pride > .5 ? "You and whose army? I've buried worse than you." : "I'm not moving. Think hard about what you do next." }[ruling.threat.result], 'threat');
+  if (reading === 'apology') return says(brutal ? 'Apology? Save it for the dirt. If you want to stay breathing, start paying tribute when we knock.' : { nothing: 'Sorry for what? We have no quarrel.', partly: `Words are cheap. ${need ? `${first(listing([need]))} would say it better.` : 'Show me instead.'}`, accepted: kind ? "Alright. Takes something to say that. We start over." : "Fine. Don't make me regret it." }[ruling.apology.result], 'apology');
   if (reading === 'passage') {
     const { result, offer: toll } = ruling.passage;
     return result === 'toll' ? says(`Nobody walks through for free. ${offered(toll)}`, 'passage', offer(toll)) : says({ none: "Not my ground. I can't promise you anything.", already: 'You already have my word. Keep moving.', free: "You're a friend here. Walk where you like." }[result], 'passage');
   }
   if (reading === 'recruit') {
     const { agrees, why, hint } = ruling.join, helped = favor(npc);
-    if (agrees) return says(helped ? 'You helped me when you had no reason to. I remember that. Yes, I\'m with you.' : "You've dealt straight with me. Alright, I'm in.", 'recruit', { type: 'join' });
+    if (agrees) return says(helped ? 'You helped me when you had no reason to. I remember that. Yes, I\'m with you.' : "Better than being out here alone. Alright, I'm in.", 'recruit', { type: 'join' });
     return says(/loyal/.test(why) ? `I stand with ${world.factionName}. That won't change. But bring us ${need ? listing([need]) : 'supplies'}, no strings, and they'd start to trust you.` : /in trouble/.test(why) ? `Get me out of this first. I need ${TROUBLE[npc.call.kind].need}.` : /threatened/.test(why) ? "After what you said to me? Apologize first, then we'll see." : /bed/.test(why) ? "I would, but you've nowhere for me to sleep. Fix that and ask again." : `I barely know you. ${need ? `But ${listing([need])} would go a long way right now.` : 'Give it time.'}`, 'recruit');
   }
   if (reading === 'gift') {

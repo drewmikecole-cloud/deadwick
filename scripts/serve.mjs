@@ -1,6 +1,6 @@
 // npm run dev: shows the game on http://localhost:8010, with Claude writing the NPC dialogue. Nothing needs building.
 import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url';
-const root = fileURLToPath(new URL('../public', import.meta.url)), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
+const root = fileURLToPath(new URL('../public', import.meta.url)), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.json': 'application/json', '.webp': 'image/webp' };
 /** base lets the test serve from a subfolder, the way GitHub Pages does. npc answers api/npc; without it the game uses its built-in replies. */
 export const serve = (port, base = '/', npc = null) => new Promise((ok) => {
   const server = createServer(async (request, response) => {
@@ -9,6 +9,7 @@ export const serve = (port, base = '/', npc = null) => new Promise((ok) => {
     const file = normalize(path.slice(base.length) || 'index.html');
     if (file.startsWith('..')) return response.writeHead(403).end();
     if (npc && file === normalize('api/npc')) return npc(request, response);
+    if (!types[extname(file)]) return response.writeHead(404).end('Not found'); // as strict as the pickiest host: the game may only use everyday kinds of files
     try {
       let body = await readFile(join(root, file));
       if (npc && file === 'index.html') body = body.toString().replace('<html lang="en">', '<html lang="en" data-npc-ai>'); // tells the page that there is an AI to ask

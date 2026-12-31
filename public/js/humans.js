@@ -3,9 +3,13 @@
 import * as T from '../vendor/three.module.js';
 
 const at = (name) => new URL(`../models/${name}`, import.meta.url), browser = typeof document !== 'undefined';
-const read = async (name) => { if (browser) return (await fetch(at(name))).arrayBuffer(); const { readFile } = await import('node:fs/promises'); return new Uint8Array(await readFile(at(name))).buffer; };
-const [json, bin] = await Promise.all([read('humans.json'), read('humans.bin')]);
-export const META = JSON.parse(new TextDecoder().decode(json));
+const load = async (url, tries = 3) => { try { const answer = await fetch(url, tries < 3 ? { cache: 'reload' } : {}); if (!answer.ok) throw new Error(`${answer.status} ${url}`); return await answer.arrayBuffer(); } catch (error) { if (tries < 2) throw error; await new Promise((go) => setTimeout(go, 600)); return load(url, tries - 1); } };
+const read = async (name) => { if (browser) return load(at(name)); const { readFile } = await import('node:fs/promises'); return new Uint8Array(await readFile(at(name))).buffer; };
+// the numbers travel as text in a .json file: not every web server hands out a .bin
+const [META, { base64 }] = (await Promise.all([read('humans.json'), read('humans-data.json')])).map((file) => JSON.parse(new TextDecoder().decode(file)));
+const letters = atob(base64), bytes = new Uint8Array(letters.length); for (let i = 0; i < bytes.length; i++) bytes[i] = letters.charCodeAt(i);
+const bin = bytes.buffer;
+export { META };
 const KINDS = { h: Int16Array, H: Uint16Array, B: Uint8Array, f: Float32Array }, opened = new Map();
 /** One baked array, by name. */
 export function baked(name) {
@@ -23,10 +27,11 @@ export const AGES = ['young', 'middleage', 'old'], RACES = ['caucasian', 'asian'
 const pictures = new Map();
 if (browser) {
   const names = [...AGES.flatMap((age) => RACES.flatMap((race) => ['male', 'female'].map((sex) => `skin-${age}-${race}-${sex}`))), ...HAIRS.map((name) => 'hair-' + name), ...EYES.map((name) => 'eye-' + name), 'brow-0', 'brow-1', 'brow-2', 'lashes', 'cloth-hoodie', 'cloth-hoodie-normal', 'cloth-jacket', 'cloth-jacket-normal', 'cloth-coat', 'shoes-0', 'shoes-1'];
-  await Promise.all(names.map((name) => new Promise((done, failed) => {
-    const image = new Image();
+  await Promise.all(names.map((name) => new Promise((done) => {
+    const image = new Image(); let again = 2;
     image.onload = () => { const map = new T.Texture(image); map.flipY = false; map.anisotropy = 4; if (!name.endsWith('normal')) map.colorSpace = T.SRGBColorSpace; map.needsUpdate = true; pictures.set(name, map); done(); };
-    image.onerror = () => failed(new Error('Missing picture ' + name)); image.src = at(name + '.webp').href;
+    // a picture that will not come is asked for again, and then done without: the game must start all the same
+    image.onerror = () => { if (again--) setTimeout(() => { image.src = `${at(name + '.webp').href}?again=${again}`; }, 500); else { console.warn('Missing picture ' + name); done(); } }; image.src = at(name + '.webp').href;
   })));
 }
 export const picture = (name) => pictures.get(name) ?? null;

@@ -270,6 +270,12 @@ body:not(.menu,.paused,.over,.manage,.squad,.campaign,.intro) #squad-open{displa
 .short{color:#ff8f7a;font-size:13px;margin-top:6px}
 #talk-form{display:flex;gap:7px}#talk-text{flex:1;min-width:0;min-height:40px;padding:0 11px;border:1px solid #6b4630;border-radius:3px;background:#0b0708;color:#fff;font:16px Arial,sans-serif;user-select:text;-webkit-user-select:text}
 #talk-voice{color:#9b8f87;font-size:12px}
+#tribute-dialog{position:fixed;z-index:5;right:18px;top:18px;width:min(460px,calc(100vw - 36px));padding:18px;background:#16100ff2;border-top:3px solid #de7440;box-shadow:0 10px 45px #0009}
+#tribute-dialog p{margin:10px 0 18px;color:#e5d7c7}
+.tribute-actions{display:flex;flex-wrap:wrap;gap:8px}
+.tribute-actions button{color:#fff0dc;background:#543522;border:1px solid #90583c;padding:8px 12px;border-radius:4px;font:inherit;cursor:pointer}
+.tribute-actions button:disabled{opacity:.45;cursor:default}
+.tribute #touch,.tribute #squad-open,.tribute #community,.tribute #hud,.tribute #radio-note{display:none!important}
 @media (max-height:460px){#talk{top:0;bottom:0;right:0;width:min(470px,58vw);padding:8px 12px;gap:6px}#talk-who .survivor-portrait{width:42px;height:42px}#talk-voice{display:none}.deal.editing ul{max-height:84px}#talk-log{font-size:14px}}
 @media (max-width:580px){#talk{left:0;right:0;top:34vh;bottom:0;width:auto}}
 .founder .survivor-portrait{width:148px;height:148px}[data-page=legacy] .survivor-portrait{width:92px;height:92px}
@@ -301,6 +307,12 @@ body:not(.play-none):is(.menu,.paused,.over,.manage,.squad,.talk,.campaign,.intr
 #radio-note b{display:block;margin-bottom:4px;color:#f0954a;font-size:12px;letter-spacing:.09em;text-transform:uppercase}#radio-note small{display:block;margin-top:6px;color:#c9beb6}
 .menu #radio-note,.paused #radio-note,.over #radio-note,.manage #radio-note,.squad #radio-note,.talk #radio-note,.campaign #radio-note,.intro #radio-note{display:none}
 .touching #radio-note{top:calc(max(14px,env(safe-area-inset-top)) + 68px);left:200px;width:min(300px,34vw);font-size:12px;padding:8px 10px}
+#top.campaign-hud #clock{width:max-content;margin-bottom:45px}
+.touching #top.campaign-hud #clock{margin-bottom:65px}
+#top.campaign-hud #wave:empty,#top.campaign-hud #left:empty{display:none}
+body:has(#top.danger) #radio-note{top:calc(max(14px,env(safe-area-inset-top)) + 142px)}
+#top.danger~#say{left:44%;right:5%;top:22%;font-size:clamp(26px,4vw,48px)}
+@media(max-height:460px){#top.danger #wave{font-size:24px}#top.danger #left{font-size:13px}body:has(#top.danger) #radio-note{top:calc(max(14px,env(safe-area-inset-top)) + 122px)}}
 .map-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:9px;align-items:start}.map-grid:has(#town-map[hidden]){grid-template-columns:1fr}
 .map-locked{margin:9px 0;padding:22px;border:1px dashed #6b4a34;background:#0e0a0a;text-align:center}.map-locked[hidden]{display:none}.map-locked b{font:900 21px "Arial Black",Impact,sans-serif;color:#f0e4d2}.map-locked p{margin:6px 0 0}
 .relation{border-left:4px solid;padding-left:7px}
@@ -314,11 +326,26 @@ body:not(.play-none):is(.menu,.paused,.over,.manage,.squad,.talk,.campaign,.intr
 #storage-bags{margin-top:12px}
 @media (max-width:700px){.store-grid{grid-template-columns:1fr}}
 .driving #cross,.driving [data-do=fire],.driving [data-do=aim],.driving [data-do=reload],.driving [data-do=swap],.driving [data-do=build]{display:none!important}
+#stealth-status{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);padding:4px 8px;border-radius:4px;background:#0d171ad9;color:#e1eee5;font-size:13px;white-space:nowrap}
+#stealth-status:empty{display:none}
+#touch [data-do=melee]{right:calc(126px + env(safe-area-inset-right));bottom:calc(190px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:12px}
+#touch [data-do=crouch]{right:calc(268px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:11px}
+#touch [data-do=crouch][aria-pressed=true]{background:#356859d9}
+.driving #touch [data-do=melee],.driving #touch [data-do=crouch],.building #touch [data-do=melee],.building #touch [data-do=crouch]{display:none}
 #map-zoom{margin:4px 0 0}
 #town-map{width:100%;height:auto;border:1px solid #57402f}
 #calls .call{padding:9px 0;border-top:1px solid #3f2f24}#calls .call p{margin-block:3px 7px;color:#ded3c9}
 #talk-chips{display:flex;flex-wrap:wrap;gap:7px}#talk [hidden]{display:none}
+#talk-actions,#talk-topics{display:flex;flex-wrap:wrap;gap:6px}
+#talk-topics button{font-size:13px}
+#talk-threat{color:#ffad9c}
 @media (max-width:640px){.map-grid{grid-template-columns:1fr}}
 
 .headstone{align-items:flex-end}.headstone input{display:block;width:100%;margin-top:6px;padding:7px 9px;border:1px solid #6b4630;border-radius:3px;background:#0b0708;color:#fff;font:14px Arial,sans-serif;user-select:text;-webkit-user-select:text}.headstone>div{flex:1}
 .grave .grave-words{color:#efe3cf;font-style:italic;margin-top:4px}
+
+#boot{display:none;max-width:365px;padding:16px 18px;background:#1b1a14cc;border-left:2px solid #f0954b;color:#f4e8cf;font:14px/1.45 Arial,sans-serif}
+.booting #boot{display:block}.booting #menu .menu-actions{display:none}
+#boot b{display:block;font:800 20px/1.2 Rockwell,Georgia,serif;text-transform:uppercase;letter-spacing:.04em}
+#boot i{display:block;height:5px;margin:11px 0 8px;background:#0008}#boot i span{display:block;width:0;height:100%;background:#f0954b;transition:width .2s}
+#boot small{display:block;font-size:14px}#boot button{margin-top:12px;padding:10px 16px;border:0;background:#f0954b;color:#1d1511;font:700 15px Arial,sans-serif;cursor:pointer}#boot button[hidden]{display:none}

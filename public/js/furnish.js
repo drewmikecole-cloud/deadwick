@@ -1,5 +1,6 @@
 // Draws furniture, rooms and the outsides of buildings from simple coloured shapes. Everything faces +z here.
 import * as T from '../vendor/three.module.js';
+import { STOREY_HEIGHT, slabs } from './storeys.js';
 import { FURNITURE, layout } from './interiors.js';
 
 const PI = Math.PI, BOOKS = ['#8b3f36', '#3f5f7a', '#6f7a45', '#a98b4d', '#5b4a6e', '#c8bda0'], CLOTH = ['#5b8273', '#a45243', '#557593', '#a39168', '#79617e', '#3f4348'], PACKS = ['#b5483b', '#d3a63c', '#4d7f56', '#3f6e96', '#d9d2bd', '#8a4a76'];
@@ -45,25 +46,136 @@ const DRAW = {
   hay: (k) => { for (const [y, w] of [[.26, 1.56], [.74, 1.3]]) { k.box('#c2a157', w, .46, .92, 0, y, 0, { pat: 1 }); for (const x of [-.4, .4]) k.box('#6d5a34', .04, .48, .94, x, y, 0); } },
   bar: (k, n) => { k.box('#5b3a26', 1.96, 1.02, .6, 0, .51, 0, { pat: 1 }).box('#d9d5c8', 2, .06, .7, 0, 1.06, 0).box('#c4a35c', 1.96, .05, .04, 0, .22, .33); for (let i = 0; i < 6; i++) k.rod(PACKS[(n + i) % 6], .04, .045, .24, -.7 + i * .28, 1.2, -.12, 8).rod('#d9d5c8', .015, .02, .1, -.7 + i * .28, 1.36, -.12, 6); },
   engine: (k) => { k.box('#5e7364', 2.5, .8, 1.1, 0, .5, 0).box('#3d4446', 2.2, .5, .7, 0, 1.1, 0); for (let i = 0; i < 5; i++) k.rod('#a5abab', .15, .15, .4, -.8 + i * .4, 1.5, 0, 10); k.rod('#c2a13c', .4, .4, .12, 1.25, .7, 0, 16, { rz: PI / 2 }).box('#c2a13c', 2.55, .1, 1.2, 0, .1, 0); },
+  reception: (k) => { k.box('#6b4a34', 2.56, 1.02, .5, 0, .51, .1, { pat: 1 }).box('#d9d3c2', 2.6, .06, .62, 0, 1.07, .08).box('#c9a25c', 2.5, .06, .02, 0, .8, .36); k.box('#1c2022', .46, .32, .04, -.6, 1.3, .05, { ry: Math.PI }).box('#e6dfca', .3, .03, .22, .3, 1.12, .1).ball('#c9a25c', .07, .85, 1.13, .15, [1, .7, 1], 10); },
+  bench: (k) => { k.box('#7d5c3e', 1.66, .07, .42, 0, .45, 0, { pat: 1 }); for (const x of [-.65, .65]) k.box('#3d4446', .07, .44, .4, x, .22, 0); },
+  piano: (k) => { k.box('#2a1a14', 1.48, 1.22, .4, 0, .61, -.13).box('#2a1a14', 1.44, .1, .34, 0, .7, .18).box('#ece8dc', 1.3, .03, .16, 0, .76, .24); for (let i = 0; i < 12; i++) k.box('#15110f', .05, .03, .1, -.6 + i * .11, .785, .21); k.box('#d9cfa8', .4, .28, .02, 0, 1.02, .09, { rx: -.15 }); },
+  pool: (k) => { k.box('#5b3a26', 2.4, .22, 1.35, 0, .74, 0).box('#2f6b4c', 2.12, .03, 1.08, 0, .85, 0); legs(k, '#4a2e1e', 2.2, 1.2, .64, .14); for (let i = 0; i < 7; i++) k.ball(['#c0392b', '#e0b23c', '#2f5f8a', '#ece8dc', '#7a3f8a', '#d9722c', '#1c2022'][i], .045, .5 + (i % 3) * .1, .9, (i % 4 - 1.5) * .1, 1, 8); k.rod('#c9a25c', .012, .02, 1.3, -.4, .9, .2, 6, { rz: PI / 2, ry: .3 }); },
+  fireplace: (k) => { k.box('#7a6f64', 1.7, 1.25, .46, 0, .62, 0, { pat: 2 }).box('#120d0a', .86, .72, .06, 0, .42, .22).box('#5b3a26', 1.8, .1, .54, 0, 1.3, .02, { pat: 1 }).box('#7a6f64', 1.1, 1.05, .34, 0, 1.87, -.05, { pat: 2 }); for (let i = 0; i < 3; i++) k.rod('#4b3322', .06, .06, .6, 0, .12 + i * .09, .22, 7, { rz: PI / 2, ry: (i - 1) * .3 }); k.box('#c9a25c', .12, .22, .08, -.6, 1.46, .05).box('#2f5f4a', .3, .24, .04, .4, 1.47, .02); },
+  longtable: (k, n) => { k.box('#7a5636', 2.56, .07, .96, 0, .74, 0, { pat: 1 }); legs(k, '#5b3f28', 2.4, .86, .72, .1); for (let i = 0; i < 4; i++) k.rod('#e6e2d4', .11, .09, .02, -.9 + i * .6, .79, i % 2 ? .25 : -.25, 12); k.rod('#c4a35c', .03, .05, .22, 0, .88, 0, 8).rod('#8a3f36', .1, .07, .14, .35, .84, 0, 10); },
+  lift: (k, n) => { for (const x of [-1.05, 1.05]) k.box('#c29a3f', .2, 2.5, .3, x, 1.25, 0).box('#3d4446', .34, .06, .7, x, .03, 0); const c = ['#6b7f8a', '#8a4b3a', '#7d8a5a'][n % 3]; k.box('#3d4446', 1.8, .1, .16, 0, .95, -.8).box('#3d4446', 1.8, .1, .16, 0, .95, .8).box(c, 1.66, .46, 3.9, 0, 1.32, 0).box('#16222a', 1.4, .36, 1.8, 0, 1.7, -.1).box(c, 1.34, .06, 1.4, 0, 1.9, -.15); for (const x of [-.74, .74]) for (const z of [-1.25, 1.25]) k.rod('#161718', .32, .32, .2, x, 1.08, z, 14, { rz: PI / 2 }); },
+  conveyor: (k, n) => { k.box('#23282a', 3.4, .08, .72, 0, .74, 0); for (const z of [-.42, .42]) k.box('#c2a13c', 3.4, .16, .08, 0, .74, z); for (const x of [-1.4, 0, 1.4]) for (const z of [-.34, .34]) k.box('#50585a', .09, .7, .09, x, .35, z); for (let i = 0; i < 4; i++) k.box(['#9b7b51', '#8a6a45', '#b08a5a'][(n + i) % 3], .42, .3 + i % 2 * .12, .4, -1.25 + i * .82, .95, 0, { ry: i * .3 - .4, pat: 1 }); },
+  pallet: (k, n) => { for (const x of [-1.25, 1.25]) for (const z of [-.42, .42]) k.box('#2f5f8a', .09, 3, .09, x, 1.5, z); for (const y of [.12, 1.12, 2.12]) { for (const z of [-.42, .42]) k.box('#c9722c', 2.5, .1, .06, 0, y, z); for (let i = 0; i < 2; i++) if ((n + i + Math.floor(y)) % 4) k.box(['#9b7b51', '#7d8a8c', '#8a6a45', '#6f7a52'][(n * 3 + i + Math.floor(y * 2)) % 4], 1.05, .6 + (n + i) % 3 * .1, .8, -.6 + i * 1.2, y + .4, 0, { pat: 1 }); } },
+  trough: (k) => { k.box('#7d6446', 2.16, .1, .6, 0, .32, 0, { pat: 1 }); for (const z of [-.3, .3]) k.box('#7d6446', 2.16, .36, .06, 0, .52, z, { pat: 1 }); for (const x of [-1.05, 1.05]) k.box('#5e4630', .09, .74, .66, x, .37, 0); k.box('#c2a157', 2, .14, .5, 0, .5, 0, { pat: 1 }); for (const x of [-1.08, 1.08]) k.box('#6d5a34', .1, 1.35, .1, x, .68, -.34); k.box('#7d6446', 2.2, .12, .06, 0, 1.25, -.34, { pat: 1 }); },
+  treadmill: (k) => { k.box('#23282a', .78, .16, 1.7, 0, .12, 0).box('#3d4446', .56, .03, 1.5, 0, .21, .05); for (const x of [-.36, .36]) k.box('#8b9092', .05, 1.1, .05, x, .7, -.7, { rx: .1 }); k.box('#23282a', .8, .26, .1, 0, 1.22, -.76, { rx: -.3 }).box('#5aa0c4', .3, .14, .02, 0, 1.25, -.7, { rx: -.3 }); },
+  scanner: (k) => { k.add('#dfe5e2', new T.TorusGeometry(.72, .26, 12, 26), 0, .98, -.5).box('#c3cbc9', 1.6, .2, .6, 0, .1, -.5).box('#aeb7b6', .56, .5, 1.9, 0, .4, .2).box('#7fa7b5', .54, .08, 1.9, 0, .7, .2).box('#f4f5f0', .44, .08, .3, 0, .77, .95); },
+  furnace: (k) => { k.box('#5a4a42', 2.36, 1.9, 1.5, 0, .95, 0, { pat: 2 }).box('#2b2320', 1.1, .8, .1, 0, .75, .74).box('#ff8a3a', .86, .52, .04, 0, .72, .8).rod('#6a5a50', .34, .44, .7, 0, 2.2, -.1, 14); for (const x of [-1, 1]) k.rod('#8b5a3a', .1, .1, 1.7, x, .95, .74, 10); for (let i = 0; i < 3; i++) k.box('#2b2320', .04, .5, .05, -.22 + i * .22, .72, .83); },
+  pump: (k, n) => { k.box('#3d4446', 1.5, .16, 1.5, 0, .08, 0).rod(['#2f6b7a', '#3f7a52', '#8a6c3f'][n % 3], .52, .52, 1.1, 0, .72, 0, 18).ball('#6b777a', .52, 0, 1.27, 0, [1, .5, 1], 14).rod('#c0392b', .24, .24, .04, 0, 1.68, 0, 14).rod('#8b9092', .03, .03, .3, 0, 1.55, 0, 7).rod('#8b9092', .13, .13, 1.55, 0, .5, .3, 12, { rz: PI / 2 }); },
+  console: (k, n) => { k.box('#4a565c', 1.96, .82, .6, 0, .41, 0).box('#39444a', 1.96, .5, .3, 0, .98, -.18, { rx: -.35 }); for (let i = 0; i < 5; i++) k.box(['#5aa0c4', '#6ab07a', '#c49a4a'][(n + i) % 3], .28, .2, .02, -.76 + i * .38, 1.03, -.02, { rx: -.35 }); for (let i = 0; i < 10; i++) k.box(['#c0392b', '#e0b23c', '#6ab07a', '#d9ded6'][i % 4], .06, .03, .06, -.8 + i * .18, .84, .18); },
+  deposit: (k) => { k.box('#6d777b', 1.78, 1.88, .44, 0, .94, 0); for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) k.box((x * 3 + y) % 7 ? '#8b9699' : '#39444a', .26, .27, .02, -.73 + x * .292, .2 + y * .3, .225).box('#c9a25c', .03, .03, .02, -.65 + x * .292, .2 + y * .3, .24); },
+  plants: (k, n) => { for (let i = 0; i < 2; i++) { const x = -.4 + i * .8; k.rod('#a5573a', .24, .17, .38, x, .19, 0, 12); for (let j = 0; j < 6; j++) k.add(['#4f7a46', '#3f6a3e', '#6b8a4a'][(n + j) % 3], new T.ConeGeometry(.09, .8, 4), x + Math.cos(j * 1.05) * .14, .72 + (n + i) % 2 * .1, Math.sin(j * 1.05) * .14, { rz: -Math.cos(j * 1.05) * .5, rx: Math.sin(j * 1.05) * .5 }); } },
+  organ: (k) => { k.box('#5b3a26', 1.96, 1.1, .7, 0, .55, 0, { pat: 1 }).box('#ece8dc', 1.1, .04, .2, 0, .86, .4).box('#5b3a26', 1.2, .06, .3, 0, .8, .38); for (let i = 0; i < 11; i++) k.rod('#c4a35c', .065, .065, .8 + Math.abs(5 - i) * .09, -.85 + i * .17, 1.5 + Math.abs(5 - i) * .045, -.1, 9); },
+  font: (k) => k.rod('#b9b4a6', .2, .28, .62, 0, .31, 0, 8).rod('#c7c2b4', .4, .24, .3, 0, .78, 0, 8).rod('#7fa7b5', .32, .32, .02, 0, .935, 0, 16),
+  easel: (k, n) => { for (const x of [-.24, .24]) k.box('#8a6a45', .04, 1.5, .04, x, .74, 0, { rz: x * -.25 }); k.box('#8a6a45', .04, 1.4, .04, 0, .68, -.25, { rx: .3 }).box('#efe9d8', .62, .72, .03, 0, 1.05, .05, { rx: -.1 }); for (let i = 0; i < 4; i++) k.box(['#c0392b', '#2f5f8a', '#e0b23c', '#4f7a46'][(n + i) % 4], .2 + i % 2 * .1, .14, .01, -.14 + i % 2 * .28, .9 + Math.floor(i / 2) * .26, .085, { rx: -.1, rz: i * .4 }); },
+  labbench: (k, n) => { k.box('#d9dcd4', 1.96, .06, .76, 0, .92, 0).box('#5f7a7a', 1.8, .86, .56, 0, .44, 0); for (let i = 0; i < 5; i++) k.add(['#6ab07a', '#5aa0c4', '#c46a5a'][(n + i) % 3], new T.ConeGeometry(.07, .18, 10), -.7 + i * .3, 1.04, (i % 2 - .5) * .3); k.box('#23282a', .16, .3, .2, .78, 1.1, 0).rod('#8b9092', .03, .03, .22, .74, 1.3, .06, 8, { rx: .5 }); },
+  lane: (k) => { k.box('#7a6a50', 1.56, .06, .56, 0, 1, 0, { pat: 1 }).box('#5e5344', 1.5, .96, .1, 0, .49, -.18, { pat: 1 }); for (const x of [-.78, .78]) k.box('#8b9092', .05, 1.9, .56, x, .95, 0); k.box('#9fc0cc', 1.5, .05, .04, 0, 1.86, -.2); },
+  meat: (k, n) => { k.box('#c3d3d8', 1.76, 1.92, .5, 0, .96, 0).box('#2b3a40', 1.6, 1.6, .03, 0, 1, .24); stocked(k, n, 1.5, .4, 3, .28, .5, (q, x, y, c) => q.box(['#b5483b', '#d98a7a', '#e6e2d4', '#c9722c'][c % 4], .2, .13, .1, x, y + .12, .24)); },
+  sewing: (k) => { k.box('#8a6a45', 1.16, .05, .56, 0, .74, 0, { pat: 1 }); legs(k, '#3d4446', 1.1, .5, .72, .05); k.box('#23282a', .36, .06, .16, 0, .8, 0).box('#23282a', .1, .24, .13, .14, .92, 0).box('#23282a', .34, .08, .1, 0, 1, 0).box('#a45243', .4, .02, .3, -.36, .78, .05, { ry: .3 }); },
+  mail: (k, n) => { rack(k, '#8a6a45', 1.68, .42, 1.88, 6); for (let i = 0; i < 6; i++) k.box('#8a6a45', .03, 1.8, .4, -.7 + i * .28, .95, 0); for (let i = 0; i < 16; i++) k.box(['#efe9d8', '#c9b27a', '#9fb3b3'][(n + i) % 3], .2, .05, .3, -.56 + (i * 5 % 6) * .27, .16 + Math.floor(i / 3) * .3, .04); },
+  booth: (k) => { for (const s of [-1, 1]) k.box('#a3362f', 1.86, .4, .5, 0, .24, s * .58).box('#a3362f', 1.86, .6, .12, 0, .72, s * .78).box('#d9d5c8', 1.88, .04, .14, 0, 1.03, s * .78); k.box('#d9d5c8', 1.5, .05, .52, 0, .75, 0).box('#8b9092', .1, .72, .1, 0, .36, 0).box('#c0392b', .07, .16, .07, .4, .85, 0).box('#e0b23c', .07, .16, .07, .52, .85, .05); },
+  workdesk: (k, n) => { k.box('#8f8a7c', 1.46, .05, .7, 0, .74, .1).box('#6a7f8a', 1.5, 1.28, .06, 0, .64, -.5); for (const s of [-1, 1]) k.box('#6a7f8a', .06, 1.28, 1.1, s * .74, .64, 0); k.box('#1c2022', .5, .34, .04, -.05, 1.02, -.12).box('#51707a', .44, .28, .01, -.05, 1.02, -.095).box('#efe9d8', .2, .02, .28, .45, .78, .15).box(['#e0b23c', '#c46a5a', '#6ab07a'][n % 3], .16, .16, .01, .4, 1.05, -.46); },
+  foodstand: (k, n) => { const c = ['#c0392b', '#4f8a52', '#d9a23c', '#3f6fa3'][n % 4]; k.box(c, 2.36, 1, .6, 0, .5, .1).box('#e6e2d4', 2.4, .06, .8, 0, 1.03, .05).box('#23282a', 2.2, .5, .04, 0, 2.1, -.36); for (let i = 0; i < 6; i++) k.box(i % 2 ? c : '#efe9d8', .4, .06, .8, -1 + i * .4, 2.45, 0, { rx: .25 }); for (const x of [-1.15, 1.15]) k.box('#8b9092', .06, 2.4, .06, x, 1.2, -.38); k.box('#9fc0cc', 1.6, .3, .05, -.2, 1.22, .3).rod('#e0b23c', .06, .06, .2, .85, 1.16, .1, 9); },
   pew: (k) => { k.box('#6b4a2e', 2.18, .07, .42, 0, .46, 0, { pat: 1 }).box('#6b4a2e', 2.18, .5, .06, 0, .72, -.2, { pat: 1 }); for (const x of [-1, 1]) k.box('#563a24', .07, .92, .48, x * 1.07, .46, 0); },
   altar: (k) => k.box('#d9d2be', 1.86, .92, .74, 0, .46, 0).box('#7a2f38', .7, .5, .02, 0, .7, .38).rod('#c4a35c', .03, .05, .3, -.6, 1.07, 0, 8).rod('#c4a35c', .03, .05, .3, .6, 1.07, 0, 8),
 };
-/** Everything inside a building. */
-export function furnish(site, kit) {
-  const { rooms, walls, pieces } = layout(site);
-  for (const { x0, x1, z0, z1, floor } of rooms) kit.box(floor, x1 - x0, .014, z1 - z0, (x0 + x1) / 2, .02, (z0 + z1) / 2, { pat: ['#b9b29c', '#9fb3b3', '#b4bdb8'].includes(floor) ? 2 : 1 });
-  for (const { x0, x1, z0, z1, h } of walls) {
-    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, room = rooms.find((one) => x > one.x0 - .2 && x < one.x1 + .2 && z > one.z0 - .2 && z < one.z1 + .2);
-    kit.box(room?.wall ?? '#888', x1 - x0, h, z1 - z0, x, h / 2, z).box('#4d4538', x1 - x0 + .03, .12, z1 - z0 + .03, x, .06, z);
+const TILES = ['kitchen', 'bathroom', 'ward', 'surgery', 'pharmacy', 'firstaid', 'breakroom', 'galley', 'showers', 'sickbay'];
+const ROOM_FINISH = {
+  sleep: ['bedroom motelroom bunkroom kidsroom cabin stateroom', '#776f94', '#d1b39b'],
+  home: ['living den lounge study studio foyer greatroom ballroom dining familykitchen', '#a46c53', '#d7b380'],
+  wet: ['bathroom showers laundry kitchen dinerkitchen galley coldstore', '#71949b', '#e9e1d0'],
+  care: ['ward surgery pharmacy firstaid sickbay consulting waiting xray', '#648b73', '#e0e7d7'],
+  learning: ['classroom library artroom sciencelab lockerhall canteen', '#527686', '#d4af48'],
+  work: ['office archive cubicles director meeting frontdesk reception controlroom mailroom', '#536d7d', '#bccbd0'],
+  shop: ['groceryfloor gadgetfloor fashionfloor fitting grocery gadgets foodcourt concession', '#bd8749', '#e6d5ab'],
+  industry: ['storage toolroom workshop repair machine feedroom stalls hayloft cellblock armory', '#74695a', '#c5a253'],
+  sport: ['court gym weights lockers', '#4f7273', '#e6dac0'],
+};
+function trimRoom(kit, site, room, { x, z, wide, deep, y }, doorways) {
+  const { kind, id, x0, x1, z0, z1 } = room;
+  const [theme, [, ink, mark]] = Object.entries(ROOM_FINISH).find(([, [kinds]]) => kinds.split(' ').includes(kind)) ??
+    ['hall', ['', '#6c705d', '#cfc0a1']];
+  const n = hash(id);
+  if (wide > 2.4 && deep > 2.4 && ['sleep', 'home', 'work'].includes(theme)) {
+    const rw = Math.min(wide * .7, 3.6), rd = Math.min(deep * .66, 2.6);
+    kit.box(ink, rw, .008, rd, x, .041, z);
+    for (const e of [-1, 1]) {
+      kit.box(mark, rw - .12, .01, .045, x, .044, z + e * (rd / 2 - .1));
+      kit.box(mark, .045, .01, rd - .14, x + e * (rw / 2 - .1), .044, z);
+    }
   }
-  for (const { doorX, doorZ, wall } of rooms) { const high = Math.min(2.7, site.h - .4); kit.box(wall, .14, high - 2.12, 1.5, doorX, (high + 2.12) / 2, doorZ).box('#5b4733', .2, .09, 1.62, doorX, 2.1, doorZ); for (const s of [-1, 1]) kit.box('#5b4733', .2, 2.1, .08, doorX, 1.05, doorZ + s * .76); }
-  pieces.forEach(({ type, x, z, face, sx, sz }, i) => { DRAW[type] && kit.at(x, 0, z, Math.atan2(face[0], face[1]), (k) => DRAW[type](k, i)); });
+  // Low wall finishes sit clear of doors and give rooms a useful material cue.
+  const tile = ['wet', 'care'].includes(theme), trim = tile ? 1.02 : .76;
+  for (const side of [-1, 1]) {
+    const px = side < 0 ? x0 + .09 : x1 - .09;
+    const outside = Math.abs(px - site.cx) > site.w / 2 - .4;
+    if (!outside) continue;
+    kit.box(ink, .025, trim, Math.max(.03, deep - .22), px, trim / 2, z, { pat: tile ? 2 : 1 });
+    kit.box(mark, .036, .05, Math.max(.03, deep - .22), px, trim, z);
+    if (deep < 2.1) continue;
+    const pz = z + (n % 3 - 1) * deep * .23;
+    if (doorways.some((door) => Math.hypot(door.x - px, door.z - pz) < 1.7)) continue;
+    const inset = px - side * .03, width = Math.min(.85, deep * .32);
+    kit.box('#393831', .035, .52, width, inset, 1.74, pz).box(ink, .045, .43, width - .09, inset, 1.74, pz);
+    if (theme === 'care') {
+      kit.box(mark, .052, .075, .28, inset, 1.74, pz).box(mark, .052, .28, .075, inset, 1.74, pz);
+    } else for (let i = 0; i < 3; i++) kit.box(mark, .055, .025, width * (.46 + (n + i * 13) % 7 * .035), inset, 1.62 + i * .11, pz);
+  }
+  if (deep > 1.1 && wide > 1.1) {
+    const strip = ['work', 'care', 'learning', 'industry', 'shop'].includes(theme);
+    kit.box(ink, strip ? Math.min(wide - .32, 1.5) : .35, .095, strip ? .21 : .35, x, y - .11, z);
+    kit.box(mark, strip ? Math.min(wide - .39, 1.38) : .28, .025, strip ? .16 : .28, x, y - .17, z, { lum: 1.6 });
+  }
+}
+/** Everything inside a building: floors, painted walls, ceilings, door frames, windows and furniture. */
+export function furnish(site, kit, flight) {
+  const { rooms, walls, doors, pieces } = layout(site), { cx, cz, w, d, h, door } = site, top = flight && !site.upper ? STOREY_HEIGHT - .14 : h - .17, low = Math.min(2.76, top), west = cx - w / 2 + .16, east = cx + w / 2 - .16, front = cz + door * (d / 2 - .16);
+  const roomAt = (x, z) => rooms.find((one) => x > one.x0 && x < one.x1 && z > one.z0 && z < one.z1), up = (room) => room?.tall ? top : low;
+  for (const room of rooms) {
+    const { x0, x1, z0, z1, floor, wall, kind, tile, tall } = room, x = (x0 + x1) / 2, z = (z0 + z1) / 2, wide = x1 - x0, deep = z1 - z0;
+    const plate = (color, y, height, finish, hole) => {
+      for (const [a, b, c, d] of slabs(x0, x1, z0, z1, hole)) kit.box(color, b - a, height, d - c, (a + b) / 2, y, (c + d) / 2, finish);
+    };
+    plate(floor, .02, .014, { pat: tile || TILES.includes(kind) ? 2 : 1 }, site.upper ? flight?.hole : null);
+    if (!tall || flight) plate(kind === 'hall' ? '#cfc6b0' : '#ded8c8', low + .025, .05, { lum: 3 }, site.upper ? null : flight?.hole);
+    if (!flight || x < flight.hole.x0 || x > flight.hole.x1 || z < flight.hole.z0 || z > flight.hole.z1) trimRoom(kit, site, room, { x, z, wide, deep, y: up(room) }, doors);
+    // the inside of the outer walls, painted like the room
+    const line = (px, pz, sx, sz) => { const y = up(room); kit.box(wall, sx, y, sz, px, y / 2, pz).box('#4d4538', sx + .02, .12, sz + .02, px, .06, pz); };
+    if (x0 < west + .01) line(west + .02, z, .04, deep); if (x1 > east - .01) line(east - .02, z, .04, deep);
+    for (const [edge, pz, s] of [[z0, z0 + .02, 1], [z1, z1 - .02, -1]]) if (Math.abs(edge - (cz - d / 2 + .16)) < .02 || Math.abs(edge - (cz + d / 2 - .16)) < .02) {
+      const shut = site.upper || site.entry && Math.abs(edge - front) > .1, half = shut ? 0 : (w >= 25 ? 4 : 2.6) / 2 + .1, y = up(room);
+      if (shut || x0 > cx + half || x1 < cx - half) { line(x, pz, wide, .04); continue; }
+      if (cx - half - x0 > .05) line((x0 + cx - half) / 2, pz, cx - half - x0, .04); if (x1 - cx - half > .05) line((cx + half + x1) / 2, pz, x1 - cx - half, .04); if (y > 2.8) kit.box(wall, half * 2, y - 2.76, .04, cx, (y + 2.76) / 2, pz);
+    }
+    if (room.straw) for (let i = 0; i < wide * deep / 4; i++) kit.box(i % 2 ? '#c2a157' : '#a98843', .5, .02, .06, x0 + .3 + (i * 37 % 97) / 97 * (wide - .6), .035, z0 + .3 + (i * 61 % 89) / 89 * (deep - .6), { ry: i });
+    if (room.gym) { for (const s of [-1, 1]) kit.box('#ded8c2', wide - 1.5, .012, .07, x, .032, z + s * (deep / 2 - .7)).box('#efe9d8', 1.5, .9, .06, x + s * (wide / 2 - .4), 3, z, { ry: PI / 2 }).add('#c4502f', new T.TorusGeometry(.24, .025, 6, 16).rotateX(PI / 2), x + s * (wide / 2 - .75), 2.75, z); kit.add('#ded8c2', new T.RingGeometry(1.2, 1.28, 24).rotateX(-PI / 2), x, .033, z); }
+    if (room.targets) for (let i = 0; i < 4; i++) { const px = x0 + wide * (i + .5) / 4, pz = cz - door * (d / 2 - .3); if (Math.abs(px - cx) > 1.5) kit.box('#efe9d8', .5, .7, .03, px, 1.5, pz).rod('#1c2022', .16, .16, .02, px, 1.55, pz + door * .025, 16, { rx: PI / 2 }).rod('#c0392b', .06, .06, .02, px, 1.55, pz + door * .035, 12, { rx: PI / 2 }); }
+    if (kind === 'lockerhall') for (const s of [-1, 1]) for (let i = 0; i < Math.floor(deep / .45); i++) { const pz = z0 + .3 + i * .45, near = doors.some((one) => one.along === 'z' && Math.abs(one.z - pz) < one.w / 2 + .3); if (!near && pz < z1 - .2) kit.box(i % 2 ? '#3f6f8a' : '#4b7d98', .1, 1.8, .42, (s < 0 ? x0 : x1) - s * .13, .92, pz).box('#1f3642', .012, .14, .16, (s < 0 ? x0 : x1) - s * .186, 1.6, pz); }
+    if (room.atrium && top > 4.2) { for (const s of [-1, 1]) for (const e of [-1, 1]) kit.rod('#b9b19c', .26, .3, top, x + s * (wide / 2 - 1.1), top / 2, z + e * (deep / 2 - 1.2), 14); kit.rod('#c9a25c', .02, .02, top - 4, x, (top + 4) / 2, z, 5).box('#b0533f', 2.6, .9, .1, x, 4, z).box('#efe9d8', 2.2, .3, .12, x, 4, z); }
+    if (['foyer', 'ballroom', 'greatroom', 'living', 'den'].includes(kind) && wide > 4.5) { const rw = Math.min(5, wide - 2.6), rd = Math.min(3.4, deep - 1.2); kit.box('#7a3238', rw, .01, rd, x, .03, z).box('#c4a35c', rw - .4, .01, rd - .4, x, .033, z).box('#7a3238', rw - .6, .01, rd - .6, x, .036, z); }
+    if (['foyer', 'ballroom', 'nave'].includes(kind)) { const y = Math.min(top - .5, 4.4); kit.rod('#c4a35c', .02, .02, top - y, x, (top + y) / 2, z, 5).add('#c4a35c', new T.TorusGeometry(.7, .04, 7, 22).rotateX(PI / 2), x, y, z); for (let i = 0; i < 8; i++) kit.ball('#fff1c4', .07, x + Math.cos(i * .785) * .7, y + .08, z + Math.sin(i * .785) * .7, 1, 7); }
+  }
+  // each side of a wall in the color of the room it faces
+  for (const { x0, x1, z0, z1 } of walls) {
+    const thin = x1 - x0 < z1 - z0, x = (x0 + x1) / 2, z = (z0 + z1) / 2, cuts = thin ? [z0, ...rooms.flatMap((one) => [one.z0, one.z1]).filter((v) => v > z0 + .05 && v < z1 - .05), z1] : [x0, ...rooms.flatMap((one) => [one.x0, one.x1]).filter((v) => v > x0 + .05 && v < x1 - .05), x1], marks = [...new Set(cuts.map((v) => Math.round(v * 100) / 100))].sort((p, q) => p - q);
+    for (let i = 0; i < marks.length - 1; i++) { const long = marks[i + 1] - marks[i], mid = (marks[i] + marks[i + 1]) / 2; for (const s of [-1, 1]) { const room = thin ? roomAt(x + s * .3, mid) : roomAt(mid, z + s * .3), y = Math.max(up(room), up(thin ? roomAt(x - s * .3, mid) : roomAt(mid, z - s * .3))), px = thin ? x + s * .036 : mid, pz = thin ? mid : z + s * .036; kit.box(room?.wall ?? '#888', thin ? .072 : long, y, thin ? long : .072, px, y / 2, pz).box('#4d4538', thin ? .085 : long, .12, thin ? long : .085, px, .06, pz); } }
+  }
+  for (const { x, z, w: wide, along } of doors) {
+    const side = along === 'z', y = Math.max(up(side ? roomAt(x - .3, z) : roomAt(x, z - .3)), up(side ? roomAt(x + .3, z) : roomAt(x, z + .3))), head = wide > 2 ? 2.35 : 2.12, room = side ? roomAt(x + .3, z) : roomAt(x, z + .3);
+    kit.box(room?.wall ?? '#888', side ? .14 : wide, y - head, side ? wide : .14, x, (y + head) / 2, z).box('#5b4733', side ? .2 : wide + .12, .09, side ? wide + .12 : .2, x, head - .02, z);
+    for (const s of [-1, 1]) kit.box('#5b4733', side ? .2 : .08, head, side ? .08 : .2, x + (side ? 0 : s * (wide / 2 + .01)), head / 2, z + (side ? s * (wide / 2 + .01) : 0));
+  }
+  // windows from the inside, where nothing tall stands in front of them
+  const seen = (x, z) => !layout(site).racks.some((one) => Math.abs(one.x - x) < 1 && Math.abs(one.z - z) < 2) && !pieces.some((one) => one.h > 1.2 && Math.abs(one.x - x) < one.sx / 2 + .75 && Math.abs(one.z - z) < one.sz / 2 + .75) && !walls.some((one) => x > one.x0 - .7 && x < one.x1 + .7 && z > one.z0 - .7 && z < one.z1 + .7);
+  if (!site.entry && !['Yacht', 'Prison', 'Warehouse', 'Factory'].includes(site.type)) for (const s of [-1, 1]) for (let i = 0; i < Math.floor(d / 5); i++) { const z = cz - d / 2 + d * (i + .5) / Math.floor(d / 5), x = s < 0 ? west + .05 : east - .05; if (seen(x, z)) kit.box('#a9c6d2', .03, 1, 1.3, x, 1.7, z).box('#e6dfcd', .06, .08, 1.5, x, 2.23, z).box('#e6dfcd', .1, .08, 1.5, x, 1.17, z).box('#e6dfcd', .05, 1, .05, x, 1.7, z).box('#e6dfcd', .05, 1.06, .08, x, 1.7, z - .68).box('#e6dfcd', .05, 1.06, .08, x, 1.7, z + .68); }
+  pieces.forEach(({ type, x, z, face }, i) => { DRAW[type] && kit.at(x, 0, z, Math.atan2(face[0], face[1]), (k) => DRAW[type](k, i)); });
 }
 
 const HOME = [['#7d8c78', '#e2dccb', '#4a3a34'], ['#9a7b5f', '#e6dcc4', '#3b3f45'], ['#6f8796', '#e8e6dc', '#4a4038'], ['#a86f5c', '#e9dcc8', '#33363c'], ['#b3a274', '#efe8d2', '#54443a'], ['#7b6a83', '#e4dfe0', '#3a3a42'], ['#8fa08a', '#f0ead8', '#5a4334'], ['#c0b49a', '#5b6b5e', '#4a4a4c']];
 const hash = (id) => [...id].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+/** Buildings of the same kind still have walls of their own. */
+const PAINT = { 'old-church': '#8d877c', 'north-chapel': '#c9c3b4', 'south-community': '#8f5b4a', courier: '#5f7f86', finance: '#8a8f94', utility: '#7d6f5a', loading: '#5f7c88', sorting: '#8a7f55', 'police-west': '#566b86', 'police-south': '#7a5f55', 'prison-guards': '#7d7f7a', 'guns-north': '#80694a', 'guns-south': '#5d6148', workshop: '#6f7f6a', 'barn-sorrel': '#5f6a5a', 'barn-dunmore': '#a8743f', 'north-manor': '#d0c5a8', 'ridge-manor': '#8a5f52', 'south-mansion': '#93a5a0', lodge: '#7a5233', 'flats-west': '#96604c', 'flats-north': '#76848f' };
 /** Main color, trim and roof: every home its own, everything else by what it is. */
-export const colorsOf = (site) => ['Home', 'Apartment', 'Motel', 'Mansion'].includes(site.type) ? HOME[(site.type === 'Mansion' ? 7 : hash(site.id) % 7)] : [site.wall, { Church: '#d9d2bd', Hospital: '#e6ebe6', School: '#e3d9b8', Diner: '#efe6d0', Police: '#d7dde2', Mall: '#e8e0cc', Barn: '#e6dfcd', Prison: '#6c6f6c' }[site.type] ?? '#b9b19c', { Church: '#3d434a', School: '#5a3b34', Diner: '#7a2f2a', Barn: '#4b4440' }[site.type] ?? '#484644'];
+export const colorsOf = (site) => { const own = paintOf(site); return PAINT[site.id] ? [PAINT[site.id], own[1], own[2]] : own; };
+const paintOf = (site) => ['Home', 'Apartment', 'Motel', 'Mansion'].includes(site.type) ? HOME[(site.type === 'Mansion' ? 7 : hash(site.id) % 7)] : [site.wall, { Church: '#d9d2bd', Hospital: '#e6ebe6', School: '#e3d9b8', Diner: '#efe6d0', Police: '#d7dde2', Mall: '#e8e0cc', Barn: '#e6dfcd', Prison: '#6c6f6c' }[site.type] ?? '#b9b19c', { Church: '#3d434a', School: '#5a3b34', Diner: '#7a2f2a', Barn: '#4b4440' }[site.type] ?? '#484644'];
 /** A pitched roof with its ridge along x or z, and the wall closed underneath. */
 function pitched(kit, x, z, w, d, y, up, color, wall, alongX) {
   const long = (alongX ? w : d) + .8, half = (alongX ? d : w) / 2 + .4, slope = Math.hypot(half, up), a = Math.atan2(up, half);
@@ -72,7 +184,7 @@ function pitched(kit, x, z, w, d, y, up, color, wall, alongX) {
 }
 const windowOn = (k, x, y, z, w, h, out, trim, boarded) => { k.box('#22303a', w, h, .05, x, y, z + out * .165).box(trim, w + .2, .1, .12, x, y + h / 2 + .04, z + out * .19).box(trim, w + .26, .1, .2, x, y - h / 2 - .04, z + out * .2); for (const s of [-1, 1]) k.box(trim, .09, h, .1, x + s * (w / 2 + .03), y, z + out * .18); k.box(trim, .05, h, .07, x, y, z + out * .19); if (boarded) for (let i = 0; i < 3; i++) k.box('#83683f', w + .3, .17, .05, x, y + (i - 1) * h * .3, z + out * .24, { rz: (i - 1) * .09, pat: 1 }); };
 /** The outside: what makes a house look lived in and a factory look like one. */
-export function facade(site, shell, roof) {
+export function facade(site, shell, roof, entryWindow) {
   const { cx, cz, w, d, h, door, type, id } = site, [wall, trim, tiles] = colorsOf(site), n = hash(id), front = cz + door * d / 2, wide = w < 25 ? 2.6 : 4, brick = ['Home', 'Mansion', 'Motel', 'Barn'].includes(type) ? 1 : 2, flat = () => { roof.box(tiles, w + .5, .24, d + .5, cx, h, cz); for (const s of [-1, 1]) roof.box(trim, w + .6, .5, .2, cx, h + .25, cz + s * (d / 2 + .15)).box(trim, .2, .5, d + .5, cx + s * (w / 2 + .15), h + .25, cz); };
   for (const edge of [-1, 1]) { const z = cz + edge * d / 2; shell.box(wall, wide, h - 2.85, .32, cx, (h + 2.85) / 2, z, { pat: brick }).box(trim, wide + .4, .18, .5, cx, 2.8, z + edge * .2); for (const s of [-1, 1]) shell.box(trim, .16, 2.75, .42, cx + s * (wide / 2 + .06), 1.38, z); }
   for (const s of [-1, 1]) for (const e of [-1, 1]) shell.box(trim, .3, h, .3, cx + s * w / 2, h / 2, cz + e * d / 2);
@@ -80,11 +192,16 @@ export function facade(site, shell, roof) {
   for (const edge of [-1, 1]) for (const s of [-1, 1]) {
     const z = cz + edge * d / 2, count = Math.max(1, Math.floor(side / 3.1)), big = shops && edge === door;
     for (let i = 0; i < count; i++) { const x = cx + s * (wide / 2 + side * (i + .5) / count), size = Math.min(side / count - .9, big ? 2.6 : 1.5);
+      if (entryWindow?.edge === edge && Math.abs(entryWindow.x - x) < 1.7) continue;
       if (type === 'Warehouse' || type === 'Factory' && edge === -door) { if (edge === door && i % 2 === 0) { shell.box('#5b6468', 2.4, 2.7, .1, x, 1.35, z + edge * .18); for (let r = 0; r < 6; r++) shell.box('#444c50', 2.4, .04, .04, x, .3 + r * .45, z + edge * .25); } else windowOn(shell, x, h - 1.6, z, 1.8, .7, edge, '#4d5558', false); continue; }
       windowOn(shell, x, big ? 1.45 : 1.62, z, size, big ? 1.75 : 1.2, edge, trim, (n + i + (s > 0 ? 1 : 0) + (edge > 0 ? 2 : 0)) % 3 === 0);
       for (let y = 4.3; y < h - .8; y += 2.7) windowOn(shell, x, y, z, Math.min(size, 1.5), 1.15, edge, trim, false); }
   }
-  for (const s of [-1, 1]) for (let i = 0; i < Math.floor(d / 5); i++) shell.at(cx + s * w / 2, 0, cz - d / 2 + d * (i + .5) / Math.floor(d / 5), s * PI / 2, (k) => windowOn(k, 0, type === 'Warehouse' || type === 'Factory' ? h - 1.6 : 1.7, 0, 1.3, 1, 1, trim, (n + i) % 2 === 0));
+  for (const s of [-1, 1]) for (let i = 0; i < Math.floor(d / 5); i++) {
+    const z = cz - d / 2 + d * (i + .5) / Math.floor(d / 5);
+    if (entryWindow?.side === s && Math.abs(entryWindow.z - z) < 1.7) continue;
+    shell.at(cx + s * w / 2, 0, z, s * PI / 2, (k) => windowOn(k, 0, type === 'Warehouse' || type === 'Factory' ? h - 1.6 : 1.7, 0, 1.3, 1, 1, trim, (n + i) % 2 === 0));
+  }
   if (['Home', 'Mansion', 'Motel', 'Church', 'Barn'].includes(type)) {
     const up = { Home: 1.9 + n % 3 * .35, Mansion: 2.6, Motel: 1.2, Church: 4.2, Barn: 4.6 }[type], alongX = type === 'Church' || type === 'Barn' ? false : type === 'Motel' || w >= d ? !(type === 'Home' && n % 4 === 0) : false;
     pitched(roof, cx, cz, w, d, h, up, tiles, wall, alongX);
@@ -102,6 +219,17 @@ export function facade(site, shell, roof) {
   if (type === 'Diner') shell.box('#b9c0c2', w + .1, .3, .4, cx, .6, front + door * .06).box('#b23a32', w + .1, .18, .42, cx, .95, front + door * .06);
   if (type === 'Gun Store' || type === 'Pharmacy') for (const s of [-1, 1]) for (let i = 0; i < 5; i++) if (type === 'Gun Store') shell.box('#2d3234', .04, 1.8, .04, cx + s * (wide / 2 + side * .5) + (i - 2) * .4, 1.45, front + door * .33);
   if (type === 'Pharmacy') roof.box('#2f9a6a', .5, 1.7, .3, cx, h + 1.25, front).box('#2f9a6a', 1.7, .5, .3, cx, h + 1.25, front);
+  if (type === 'Clinic') {
+    shell.box('#e3e7d9', 5.7, .22, 1.75, cx, 3.28, front + door * .77);
+    shell.box('#ad453a', .28, 1.22, .08, cx + w * .32, 3.67, front + door * .23).box('#ad453a', 1.22, .28, .08, cx + w * .32, 3.67, front + door * .23);
+  }
+  if (type === 'Gym') shell.box('#456c83', w * .76, .31, 1.5, cx, 3.17, front + door * .8);
+  if (type === 'Prison') {
+    for (const s of [-1, 1]) {
+      roof.box('#747970', 3.5, 2.5, 3.9, cx + s * w * .37, h + 1.2, front - door * 2.7).box('#303d40', 3.58, .56, 4, cx + s * w * .37, h + 1.67, front - door * 2.7);
+      for (let i = 1; i < 8; i++) shell.box('#555b5a', .08, 1.48, .07, cx + s * (wide / 2 + i * side / 8), 1.66, front + door * .24);
+    }
+  }
   if (type === 'Hospital') { roof.box('#b23a32', .9, 2.8, .3, cx - w * .3, h + 1.7, front).box('#b23a32', 2.8, .9, .3, cx - w * .3, h + 1.7, front); shell.box('#dfe5e0', 9, .3, 4, cx, 3.25, front + door * 2); for (const s of [-1, 1]) shell.rod('#c7d0cc', .16, .16, 3.1, cx + s * 4, 1.55, front + door * 3.7, 10); roof.box('#9aa3a3', 6, 1.6, 5, cx + w * .2, h + .9, cz); }
   if (type === 'School') { roof.box(wall, 4, 3, 3, cx, h + 1.5, front - door * 1.4, { pat: 2 }).add(tiles, new T.ConeGeometry(3, 1.8, 4).rotateY(PI / 4), cx, h + 3.9, front - door * 1.4).rod('#efe9d6', .8, .8, .1, cx, h + 1.9, front + door * .12, 22, { rx: PI / 2 }).box('#2b2f31', .06, .5, .06, cx, h + 2.05, front + door * .2).box('#2b2f31', .38, .06, .06, cx + .15, h + 1.9, front + door * .2); shell.rod('#b9c0c2', .05, .06, 7, cx + w * .4, 3.5, front + door * 3, 8).box('#a8503c', 1.5, .9, .03, cx + w * .4 + .8, 6.3, front + door * 3); }
   if (type === 'Factory') { for (let i = 0; i < Math.floor(w / 6); i++) roof.box('#6a7376', 5.6, .2, d - 2, cx - w / 2 + 3 + i * 6, h + 1, cz, { rz: .36 }).box('#3b4c56', .14, 1.8, d - 2, cx - w / 2 + 5.6 + i * 6, h + 1, cz); for (const s of [-1, 1]) roof.rod('#8a5546', .75, 1.05, 9, cx + s * w * .3, h + 4.5, cz - door * d * .36, 14, { pat: 2 }).rod('#d8d0bd', .78, .8, .6, cx + s * w * .3, h + 8, cz - door * d * .36, 14); }
@@ -112,6 +240,36 @@ export function facade(site, shell, roof) {
   if (type === 'Mall') { roof.box('#9fb7be', w * .4, 1.4, d * .4, cx, h + .8, cz).box('#dfe8e6', w * .4 + .2, .14, d * .4 + .2, cx, h + 1.55, cz); shell.box('#b0533f', 9, 1.1, .5, cx, 5.2, front + door * .4); }
   if (type === 'Arena') { roof.add('#7d8b90', new T.SphereGeometry(1, 28, 10, 0, PI * 2, 0, PI / 2), cx, h, cz, { s: [w * .47, 5.5, d * .47] }); for (let i = 0; i < 8; i++) shell.box(i % 2 ? '#a8503c' : '#d9d2bd', 1.1, h - 4.5, .3, cx - w * .44 + i * w * .126, h / 2 + 1.6, front + door * .3); }
   if (!['Home', 'Mansion', 'Motel', 'Church', 'Warehouse', 'Factory', 'Arena', 'Barn'].includes(type)) roof.box('#8b9395', 1.5, .8, 1.2, cx - w * .28, h + .55, cz + d * .12).rod('#6d7577', .4, .4, .06, cx - w * .28, h + .98, cz + d * .12, 14);
+}
+/** What sets this one building apart from others of its kind. */
+export function landmark(site, shell, roof) {
+  const { cx, cz, w, d, h, door, id } = site, [wall, trim, tiles] = colorsOf(site), front = cz + door * d / 2, side = (s, x = w / 2) => cx + s * x, dormer = (x) => roof.box(wall, 1.5, 1.3, 1.6, x, h + .9, front - door * 1.3, { pat: 1 }).box('#22303a', .8, .7, .06, x, h + .95, front - door * .48).box(tiles, 1.9, .14, 2, x, h + 1.62, front - door * 1.3, { rx: door * .2 });
+  const shutters = (color) => { for (const s of [-1, 1]) for (const e of [-1, 1]) shell.box(color, .42, 1.3, .08, cx + s * (w * .32 + e * .95), 1.62, front + door * .22); };
+  const sidecar = (s, wide, deep, tall, color = wall) => shell.box(color, wide, tall, deep, side(s, w / 2 + wide / 2), tall / 2, cz - door * d * .15, { pat: 1 }).box(tiles, wide + .3, .16, deep + .4, side(s, w / 2 + wide / 2), tall + .08, cz - door * d * .15, { rz: -s * .12 });
+  const stack = (s, color = '#7a4b3f') => shell.box(color, .7, h + 2.8, 1.1, side(s, w / 2 + .3), (h + 2.8) / 2, cz, { pat: 2 }).box('#4a3a34', .9, .16, 1.3, side(s, w / 2 + .3), h + 2.85, cz);
+  const ivy = (s) => { for (let i = 0; i < 40; i++) shell.ball(i % 3 ? '#3f5f36' : '#567a42', .16 + i % 4 * .04, side(s, w / 2 + .12), .3 + (i * 7 % 23) / 23 * (h - 1), cz - d * .4 + (i * 13 % 37) / 37 * d * .8, [.5, 1, 1], 6); };
+  const tank = (x, z) => { roof.rod('#7d5c3e', 1.1, 1.1, 1.9, x, h + 2.4, z, 16, { pat: 1 }).add('#4a3a34', new T.ConeGeometry(1.3, .8, 16), x, h + 3.75, z); for (const a of [-1, 1]) for (const b of [-1, 1]) roof.box('#4d5558', .1, 1.5, .1, x + a * .7, h + .75, z + b * .7); };
+  const flag = (color) => shell.rod('#b9c0c2', .05, .06, 6, side(1, w / 2 - 1), 3, front + door * 3, 8).box(color, 1.3, .8, .04, side(1, w / 2 - 1.7), 5.4, front + door * 3);
+  const veranda = () => { shell.box(tiles, w + .4, .14, 2.3, cx, 2.95, front + door * 1.1, { rx: door * .1 }); for (let i = 0; i <= 5; i++) if (Math.abs(i - 2.5) > .6) shell.rod(trim, .08, .1, 2.8, cx - w / 2 + .2 + i * (w - .4) / 5, 1.4, front + door * 2.1, 8); };
+  ({
+    'old-home-0': () => { dormer(cx); shutters('#3f5f4a'); }, 'old-home-1': () => stack(1), 'old-home-2': () => { shutters('#7a3238'); dormer(cx - 2.6); dormer(cx + 2.6); }, 'old-home-3': () => ivy(-1),
+    'orchard-1': () => sidecar(1, 3.4, 5.5, 2.7), 'orchard-2': () => { stack(-1); shutters('#2f4a5f'); }, 'orchard-3': () => { shell.rod(wall, 1.5, 1.5, h + .6, side(-1, w / 2 - .4), (h + .6) / 2, front - door * .6, 14, { pat: 1 }); roof.add(tiles, new T.ConeGeometry(1.9, 2.6, 14), side(-1, w / 2 - .4), h + 1.9, front - door * .6); }, 'orchard-4': () => { dormer(cx - 3); dormer(cx); dormer(cx + 3); },
+    'south-home-1': () => ivy(1), 'south-home-2': () => sidecar(-1, 2.6, 4.5, 2.5, '#6a6f74'), 'south-home-3': () => { stack(-1); dormer(cx); },
+    'farm-harrow': veranda, 'farm-sorrel': () => { veranda(); stack(1, '#8a8378'); }, 'farm-dunmore': () => { veranda(); dormer(cx); },
+    lodge: () => { for (let y = .25; y < h; y += .5) for (const e of [-1, 1]) for (const s of [-1, 1]) shell.rod('#6b4628', .24, .24, w / 2 - 1.2, cx + s * (w / 4 + .8), y, cz + e * (d / 2 + .1), 8, { rz: PI / 2 }); stack(-1, '#7d776c'); },
+    'north-manor': () => { for (const s of [-1, 1]) { shell.rod(wall, 1.9, 1.9, h + 1.4, side(s, w / 2 - .6), (h + 1.4) / 2, front - door * .6, 16, { pat: 2 }); roof.add(tiles, new T.ConeGeometry(2.4, 3.2, 16), side(s, w / 2 - .6), h + 3, front - door * .6); } }, 'ridge-manor': () => { ivy(1); ivy(-1); stack(-1); }, 'south-mansion': () => { shell.box('#9fc0c4', 6.4, 3.4, 2.6, side(1, w / 2 - 3.4), 1.7, cz - door * (d / 2 + 1.35)); for (let i = 0; i <= 5; i++) shell.box(trim, .1, 3.5, 2.7, side(1, w / 2 - 6.6 + i * 1.28), 1.75, cz - door * (d / 2 + 1.35)); },
+    'old-church': () => { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) shell.box('#7a766c', .7, h * .8, .6, side(s, w / 2 + .3), h * .4, cz - d / 2 + 2 + i * (d - 4) / 3, { pat: 2 }); }, 'north-chapel': () => { for (const s of [-1, 1]) { roof.box(wall, 2.4, 6, 2.4, side(s, w / 2 - 1.3), h + .5, front - door * 1.2, { pat: 2 }).add(tiles, new T.ConeGeometry(1.9, 6, 4).rotateY(PI / 4), side(s, w / 2 - 1.3), h + 6.4, front - door * 1.2); } }, 'south-community': () => { for (const s of [-1, 1]) shell.rod('#e6dfcd', .3, .36, h - .6, cx + s * 2.4, (h - .6) / 2, front + door * 1.7, 14); shell.box('#e6dfcd', 7, .7, 2.4, cx, h - .3, front + door * 1); },
+    'old-garage': () => shell.rod('#c0392b', .32, .32, 1.5, side(1, w / 2 + 1), .75, front + door * 1.4, 14).box('#efe9d8', .5, .5, .1, side(1, w / 2 + 1), 1.2, front + door * 1.74), workshop: () => { for (const s of [-1, 1]) shell.box('#5b6468', 4.4, 3.2, .12, cx + s * 5.2, 1.6, front + door * .2).box('#c2a13c', 4.5, .2, .16, cx + s * 5.2, 3.3, front + door * .22); },
+    courier: () => { roof.box('#d9a23c', 5, 1.6, .3, cx, h + 1.2, front).box('#2b2f31', 3.2, .3, .34, cx, h + 1.2, front); for (const s of [-1, 1]) roof.rod('#9aa3a3', .9, .1, .5, cx + s * 6, h + 1.1, cz, 16, { rx: .8 }); }, finance: () => { for (let i = 0; i < 7; i++) shell.box('#9fb8c4', 1.3, h - 1.2, .12, cx - w / 2 + 1.3 + i * (w - 2.6) / 6, h / 2 + .6, cz - door * (d / 2 + .24)); roof.box('#7d8a90', w * .6, 3.4, d * .6, cx, h + 1.7, cz).box('#9fb8c4', w * .6 + .1, .8, d * .6 + .1, cx, h + 2.2, cz); }, utility: () => { tank(cx - 6, cz); tank(cx + 6, cz); shell.rod('#5f8580', .4, .4, w * .7, cx, h * .55, cz - door * (d / 2 + .6), 12, { rz: PI / 2 }); },
+    loading: () => { for (let i = 0; i < 3; i++) shell.box('#4d5558', 3.4, 1.1, 1.6, cx + 5 + i * 4.2, .55, front + door * .9); }, sorting: () => { roof.box('#c9b27a', 9, 1.8, .4, cx, h + 1.6, front).box('#5b4733', 8.6, .3, .44, cx, h + 1.1, front); tank(cx + 9, cz + 5); }, foundry: () => tank(cx, cz - door * 9), clinic: () => { roof.rod('#4a5459', 4.6, 4.6, .3, cx - 6, h + .5, cz - door * 4, 28).add('#e9e2cf', new T.RingGeometry(3.5, 3.8, 28).rotateX(-PI / 2), cx - 6, h + .67, cz - door * 4); }, primary: () => flag('#3f6fa3'),
+    mall: () => { for (const s of [-1, 1]) shell.rod('#c9a25c', .5, .6, h + 3, cx + s * 6, (h + 3) / 2, front + door * 1.2, 16); }, arena: () => { for (const s of [-1, 1]) for (const e of [-1, 1]) roof.rod('#b9c0c2', .2, .3, 9, side(s), h + 3, cz + e * d / 2, 8).box('#efe9d8', 2.4, 1.2, .3, side(s), h + 7.4, cz + e * d / 2); },
+    'police-west': () => { roof.rod('#9aa3a3', .06, .1, 7, cx + 4, h + 3.5, cz, 6); for (let i = 0; i < 4; i++) roof.box('#9aa3a3', 1.6 - i * .3, .05, .05, cx + 4, h + 4 + i * .8, cz); }, 'police-south': () => flag('#b8352c'), 'prison-guards': () => { roof.box('#6c6f6c', 3.4, 2.6, 3.4, cx, h + 1.4, cz).box('#22303a', 3.5, 1, 3.5, cx, h + 1.8, cz).box('#484644', 4.2, .25, 4.2, cx, h + 2.8, cz); },
+    'guns-north': () => shell.box('#c9a25c', 3, .3, .16, cx, h + .3, front + door * .4).box('#6e4e30', 1, .5, .18, cx + 1.4, h + .1, front + door * .4), 'guns-south': () => { for (let i = 0; i < 9; i++) shell.box(i % 2 ? '#6b6f4c' : '#565a3d', 1.2, .5, .7, cx - w / 2 + .8 + i % 5 * 1.3 + (i > 4 ? w / 2 : 0), .25 + (i % 3 === 0 ? .5 : 0), front + door * .8); },
+    grocery: () => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) shell.box('#8a6a45', .9, .5, .7, cx + s * (2.6 + i * 1.1), .4, front + door * 1.3, { pat: 1 }).ball(['#c0392b', '#d9a23c', '#4f8a52'][i], .3, cx + s * (2.6 + i * 1.1), .7, front + door * 1.3, [1.3, .6, 1], 8); }, clothing: () => { for (const s of [-1, 1]) shell.rod('#d9d2bd', .16, .2, 1.1, cx + s * 4, 1.3, front + door * .5, 10).ball('#d9d2bd', .13, cx + s * 4, 2, front + door * .5, 1, 10).box(s > 0 ? '#a45243' : '#557593', .5, .8, .3, cx + s * 4, 1.35, front + door * .52); }, hardware: () => { for (let i = 0; i < 6; i++) shell.rod('#8a6a45', .05, .05, 2.2, cx - 5 + i * .22, 1.1, front + door * .7, 6, { rx: -door * .18 }); roof.box('#c07f2e', .5, 2.2, .4, cx + 3.6, h + 1.3, front, { rz: .5 }).box('#9aa2a2', 1.5, .5, .5, cx + 3.1, h + 2.2, front, { rz: .5 }); }, phones: () => { roof.rod('#9aa3a3', 1.5, .1, .7, cx - 3.6, h + 1.5, front - door * 1.6, 18, { rx: door * .9 }).box('#6a7678', .14, 1.4, .14, cx - 3.6, h + .7, front - door * 1.6); }, pharmacy: () => shell.box('#2f9a6a', w + .1, .24, .12, cx, .9, front + door * .22),
+    'flats-west': () => { for (let y = 2.2; y < h; y += 1.4) shell.box('#3d4446', 1.2, .06, d * .7, side(1, w / 2 + .7), y, cz).box('#3d4446', .06, 1, d * .7, side(1, w / 2 + 1.3), y + .5, cz); }, 'flats-north': () => tank(cx + 3, cz), motel: () => { for (let i = 0; i < 3; i++) shell.box('#8a6a45', .7, .9, .08, cx + 3 + i * 1.2, .5, front + door * 1.7, { pat: 1 }); },
+    prison: () => { for (const s of [-1, 1]) roof.box('#8d8f8a', 5, 3, 5, cx + s * 14, h + 1.5, cz + 10, { pat: 2 }).box('#22303a', 5.1, .8, 5.1, cx + s * 14, h + 2.1, cz + 10).box('#484644', 5.8, .3, 5.8, cx + s * 14, h + 3.1, cz + 10); },
+    'barn-harrow': () => roof.box('#e6dfcd', 1.4, 1.6, 1.4, cx, h + 5, cz).add('#4b4440', new T.ConeGeometry(1.3, 1, 4).rotateY(PI / 4), cx, h + 6.3, cz), 'barn-sorrel': () => sidecar(-1, 3, 10, 3), 'barn-dunmore': () => { for (let i = 0; i < 6; i++) shell.rod('#c2a157', .6, .6, 1.2, side(1, w / 2 + .8), .6 + (i > 3 ? 1.1 : 0), cz - 3.6 + (i > 3 ? i - 3.6 : i) * 1.3, 14, { rz: PI / 2 }); },
+  })[id]?.();
 }
 /** Small things to pick up: in the street, and by the door of a building that has not been emptied. */
 export function trinket(k, id, n = 0) {

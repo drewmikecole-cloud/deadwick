@@ -6,7 +6,7 @@
   "description": "A first-person zombie survival and community management game",
   "scripts": {
     "dev": "node scripts/serve.mjs",
-    "test": "node --test tests/rules.test.mjs tests/talk.test.mjs && node tests/smoke.mjs && node tests/talk-smoke.mjs && node tests/nature-smoke.mjs && node tests/build-smoke.mjs && node tests/rescue-smoke.mjs && node tests/grave-smoke.mjs && node tests/valley-smoke.mjs && node tests/map-smoke.mjs && node tests/car-smoke.mjs"
+    "test": "node --test tests/rules.test.mjs tests/talk.test.mjs && node tests/boot-smoke.mjs && node tests/smoke.mjs && node tests/stealth-smoke.mjs && node tests/expansion-smoke.mjs && node tests/talk-smoke.mjs && node tests/nature-smoke.mjs && node tests/build-smoke.mjs && node tests/rescue-smoke.mjs && node tests/grave-smoke.mjs && node tests/valley-smoke.mjs && node tests/map-smoke.mjs && node tests/car-smoke.mjs && node tests/siege-smoke.mjs && node tests/tribute-smoke.mjs && node tests/storeys-smoke.mjs"
   },
   "engines": {
     "node": ">=20.12"

@@ -2,11 +2,16 @@ import * as T from '../vendor/three.module.js';
 import { Kit } from './kit.js';
 import { layout } from './interiors.js';
 import { townPaint } from './town.js';
-import { gunAt, noteOf, roll } from './rules.js';
+import { ACCESS, gunAt, noteOf, roll } from './rules.js';
+import { houseKeyKind, openedWindow } from './access.js';
+import { entryWindow, houseKeyPlace, outerSite } from './plan.js';
 import { weaponGeometry } from './arms.js';
 import { character } from './characters.js';
-import { buildLand, landmarkPaint, yachtShip } from './land.js';
-import { colorsOf, facade, furnish, trinket } from './furnish.js';
+import { buildLand, landmarkPaint, pondBanks, yachtShip } from './land.js';
+import { OUTER_ROADS } from './valley.js';
+import { SITE_LOOT, SHORE_LOOT, UPPER_LOOT } from './field-loot.js';
+import { STOREY_HEIGHT, slabs, upperStorey } from './storeys.js';
+import { colorsOf, facade, landmark, furnish, trinket } from './furnish.js';
 import { ARRIVAL_SALVAGE, CONTAINERS, LITTER, insideBuilding, CORPSES, RACKS, SAFES, BUILDINGS, HARVEST, TOWN_HALF, GATHER_TREES, SAFEHOUSES, STICK_PILES, buildingWalls } from './plan.js';
 
 const paint = townPaint();
@@ -27,12 +32,12 @@ function sign(site, parent) {
   const texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace;
   const width = Math.min(site.w - .8, Math.max(3, site.name.length * .35));
   const board = new T.Mesh(new T.PlaneGeometry(width, width * .19), new T.MeshBasicMaterial({ map: texture }));
-  board.position.set(site.cx, site.h - .65, site.cz + site.d / 2 * site.door + site.door * (['Apartment', 'Motel'].includes(site.type) ? 1.45 : .19));
+  board.position.set(site.cx, site.h - .65, site.cz + site.d / 2 * site.door + site.door * (['Apartment', 'Motel'].includes(site.type) ? 1.45 : site.id === 'lodge' ? .52 : .34));
   board.rotation.y = site.door < 0 ? Math.PI : 0;
   parent.add(board);
 }
 
-function buildInterior(site, kit) {
+function buildInterior(site, kit, flight) {
   const { cx, cz, w, d, type } = site;
   if (type === 'Arena') {
     kit.box('#9e713d', 27, .025, d * .62, cx, .019, cz);
@@ -45,7 +50,7 @@ function buildInterior(site, kit) {
   if (type === 'Police' || type === 'Gun Store') {
     const police = type === 'Police';
     for (const { side, x, z } of RACKS.filter((rack) => rack.site === site.id)) {
-      const wall = cx + side * (w / 2 - .24);
+      const wall = x + side * .46;
       kit.box(police ? '#39444f' : '#5c4027', .1, 1.35, 2.5, wall, 1.5, z, { pat: police ? 0 : 1 });
       for (const y of [1.08, 1.98]) kit.box(police ? '#6d7c8b' : '#8b6a42', .16, .06, 2.5, wall - side * .05, y, z);
       kit.box(police ? '#55636f' : '#6e4e30', .55, .72, 2.4, x + side * .2, .36, z, { pat: police ? 0 : 1 }).box('#a7b3b6', .59, .05, 2.46, x + side * .2, .745, z);
@@ -57,14 +62,62 @@ function buildInterior(site, kit) {
     for (const y of [.5, 1.5, 2.5]) for (const [a, b] of [[z0 + .2, doorZ - .85], [doorZ + .85, z1 - .2]]) kit.box('#23292b', .05, .07, b - a, doorX - side * .14, y, (a + b) / 2);
   }
   if (type === 'Yacht') { // the grand saloon
-    kit.box('#5c3c2c', 23.8, .012, d - .5, cx, .021, cz, { pat: 1 }).box('#7a2f38', 15, .012, 9.5, cx, .034, cz).box('#c4a35c', 14, .012, 8.5, cx, .038, cz).box('#7a2f38', 13.5, .012, 8, cx, .042, cz);
+    kit.box('#7a2f38', 15, .012, 9.5, cx, .034, cz).box('#c4a35c', 14, .012, 8.5, cx, .038, cz).box('#7a2f38', 13.5, .012, 8, cx, .042, cz);
     for (const s of [-1, 1]) for (const e of [-1, 1]) kit.rod('#c4a35c', .14, .2, 6.4, cx + s * 11.3, 3.2, cz + e * 3, 14);
     kit.rod('#c4a35c', .03, .03, 1.6, cx, 6, cz, 6).add('#c4a35c', new T.TorusGeometry(1.3, .06, 8, 28).rotateX(Math.PI / 2), cx, 5.2, cz); for (let i = 0; i < 12; i++) kit.ball('#fff1c4', .11, cx + Math.cos(i * .524) * 1.3, 5.32, cz + Math.sin(i * .524) * 1.3, 1, 8);
   }
-  furnish(site, kit);
+  furnish(site, kit, flight);
+}
+
+function buildStorey(flight, kit) {
+  const { site, upper, hole } = flight;
+  const { cx, cz, w, d, door } = site;
+  for (const [x0, x1, z0, z1] of slabs(cx - w / 2 + .16, cx + w / 2 - .16, cz - d / 2 + .16, cz + d / 2 - .16, hole)) {
+    kit.box('#776956', x1 - x0, .13, z1 - z0, (x0 + x1) / 2, STOREY_HEIGHT - .067, (z0 + z1) / 2, { pat: 1 });
+  }
+  const run = hole.z1 - hole.z0, low = door > 0 ? hole.z1 : hole.z0;
+  for (let i = 0; i < 15; i++) {
+    const rise = (i + 1) * STOREY_HEIGHT / 15;
+    kit.box(i % 2 ? '#917554' : '#8b7150', 1.19, .19, run / 15 + .008, cx, rise - .095, low - door * (i + .5) * run / 15, { pat: 1 });
+  }
+  for (const x of [hole.x0, hole.x1]) {
+    for (let i = 0; i <= 5; i++) {
+      kit.box('#5d4d3b', .055, .8, .055, x, STOREY_HEIGHT * i / 5 + .4, low - door * i * run / 5);
+      kit.box('#5d4d3b', .06, .9, .06, x, STOREY_HEIGHT + .45, low - door * i * run / 5);
+    }
+    kit.box('#795a3f', .08, .09, Math.hypot(run, STOREY_HEIGHT), x, STOREY_HEIGHT / 2 + .8, low - door * run / 2, { rx: door * Math.atan2(STOREY_HEIGHT, run) });
+    kit.box('#795a3f', .08, .09, run, x, STOREY_HEIGHT + .9, low - door * run / 2);
+  }
+  kit.box('#795a3f', 1.22, .11, .075, cx, STOREY_HEIGHT + .9, low);
+  kit.at(0, STOREY_HEIGHT, 0, 0, (floor) => furnish(upper, floor, flight));
 }
 
 const salvageModel = (kit, x, z, kind, n) => kit.at(x, 0, z, n ?? 0, (k) => trinket(k, kind, n));
+
+function looseVisuals(group) {
+  const raised = [...UPPER_LOOT.values()].flat().map((spot) => ({ ...spot, y: spot.y + STOREY_HEIGHT }));
+  const models = [...SITE_LOOT.values()].flat().concat(SHORE_LOOT, raised).map((spot, i) => {
+    const kit = new Kit();
+    kit.at(spot.x, spot.y, spot.z, i * 2.4, (k) => {
+      const { item } = spot;
+      if (item === 'water') k.rod('#57869a', .05, .065, .26, 0, .13, 0, 10).rod('#e4dacf', .043, .043, .047, 0, .273, 0, 10).rod('#adbfc4', .064, .064, .082, 0, .116, 0, 10);
+      else if (item === 'firstaid') k.box('#c3c5a6', .46, .17, .33, 0, .09, 0).box('#a64238', .23, .016, .07, 0, .18, 0).box('#a64238', .07, .016, .21, 0, .18, 0);
+      else if (item === 'gas') k.box('#a84237', .29, .4, .19, 0, .2, 0).box('#a84237', .23, .055, .07, 0, .44, 0).rod('#424642', .045, .045, .05, .101, .422, 0, 8);
+      else if (['bandage', 'pills', 'medicine', 'snack', 'nines', 'shells'].includes(item)) {
+        const color = { bandage: '#e3d9c6', pills: '#d48e45', medicine: '#68a49a', snack: '#bb7b34', nines: '#657443', shells: '#8f4643' }[item];
+        k.box(color, .26, .12, .18, 0, .065, 0).box('#e9dfc6', .12, .008, .13, -.03, .128, 0);
+      } else trinket(k, { food: 'cans', kit: 'tools' }[item] ?? item, i);
+    });
+    const model = new T.Mesh(kit.geometry(), paint);
+    group.add(model);
+    return { spot, model };
+  });
+  return ({ found, me }) => {
+    const place = [...SAFEHOUSES, ...BUILDINGS].find((site) => insideBuilding(site, me));
+    for (const { spot, model } of models) model.visible = !found.has(spot.id) &&
+      (spot.site ? (me.upper && place ? place.id + '-upper' : place?.id) === spot.site : !me.upper && Math.hypot(me.x - spot.x, me.z - spot.z) < 28);
+  };
+}
 
 function gatheringVisuals(group) {
   const bench = new T.Group(), benchKit = new Kit();
@@ -109,7 +162,7 @@ function buildSafehouse(place, parent) {
   const { cx, cz, w, d, h, door, wall } = place, kit = new Kit(), glow = new Kit();
   kit.box('#555549', w + 1.6, .035, d + 1.6, cx, -.007, cz).box('#7d6c55', w - .2, .017, d - .2, cx, .012, cz, { pat: 1 });
   for (const s of buildingWalls(place)) kit.box(wall, s.x1 - s.x0, s.h, s.z1 - s.z0, (s.x0 + s.x1) / 2, s.h / 2, (s.z0 + s.z1) / 2, { pat: 2 });
-  const front = cz + door * d / 2, back = cz - door * d / 2;
+  const front = cz + door * d / 2;
   kit.box(wall, 2.6, h - 2.7, .32, cx, (h + 2.7) / 2, front, { pat: 2 }).box('#343931', 3.05, .2, .9, cx, 2.72, front + door * .3);
   kit.box('#484644', w + .56, .26, d + .56, cx, h, cz);
   for (const side of [-1, 1]) for (const face of [-1, 1]) {
@@ -118,23 +171,8 @@ function buildSafehouse(place, parent) {
     kit.box('#1c2528', 1.6, 1.1, .03, x, 1.65, z);
     for (let i = 0; i < 3; i++) kit.box('#8a6d47', 1.95, .24, .06, x, 1.3 + i * .36, z + face * .03, { rz: (i - 1) * .06 * side, pat: 1 });
   }
-  const away = -Math.sign(place.table.x - cx); // the side of the room without the table
-  for (let i = 0; i < 3; i++) {
-    const x = cx + away * (w / 2 - 1.25), z = back + door * (1 + i * 1.65);
-    kit.box('#4b4f48', 1.95, .12, .85, x, .32, z).box(['#5d7a86', '#8b6149', '#6f7a52'][i], 1.85, .16, .8, x, .45, z).box('#d6cfb8', .4, .12, .6, x + away * .68, .58, z);
-    for (const a of [-.88, .88]) for (const b of [-.34, .34]) kit.box('#2f3331', .07, .3, .07, x + a, .15, z + b);
-  }
-  const shelf = cx - away * (w / 2 - .45);
-  for (const y of [.35, 1.05, 1.75]) {
-    kit.box('#6d5840', .55, .06, 2.4, shelf, y, cz + door * 1.3, { pat: 1 });
-    for (let i = 0; i < 4; i++) kit.box(['#8f5a3c', '#5d7a6a', '#a3935f', '#6a7480'][(i + Math.round(y)) % 4], .3, .26, .34, shelf, y + .16, cz + door * (.45 + i * .56));
-  }
-  for (const e of [-1.15, 1.15]) kit.box('#4e4030', .5, 2, .07, shelf, 1, cz + door * 1.3 + e);
-  kit.rod('#24282a', .02, .02, .7, cx, h - .45, cz, 6).rod('#3a3d38', .24, .1, .16, cx, h - .78, cz, 10);
-  glow.ball('#ffdf9c', .12, cx, h - .92, cz);
-  // no light reaches the ceiling from below, so it carries its own
-  glow.box('#1d1812', w - .3, .02, d - .3, cx, h - .15, cz);
-  for (let i = -2; i <= 2; i++) glow.box('#0f0c09', .2, .16, d - .3, cx + i * w * .2, h - .23, cz);
+  furnish(place, kit);
+  for (const { x0, x1, z0, z1 } of layout(place).rooms) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; kit.rod('#24282a', .02, .02, .3, x, 2.6, z, 6).rod('#3a3d38', .24, .1, .16, x, 2.42, z, 10); glow.ball('#ffdf9c', .11, x, 2.32, z); }
   mesh(kit, parent);
   parent.add(new T.Mesh(glow.geometry(), new T.MeshBasicMaterial({ vertexColors: true })));
   sign(place, parent);
@@ -252,6 +290,8 @@ export function districts(scene) {
   group.visible = false;
   const drawGathering = gatheringVisuals(group);
   const far = TOWN_HALF, moveLand = buildLand(group);
+  pondBanks(group);
+  const drawLoose = looseVisuals(group);
   const length = far - 36;
   for (const direction of [-1, 1]) {
     const midpoint = direction * (36 + length / 2);
@@ -266,9 +306,20 @@ export function districts(scene) {
   }
   // out of town: east past the farms, west to the prison gate, and south down to the lake
   roads.box(asphalt, 80, .018, 10, 146, -.013, 0).box(asphalt, 14, .018, 10, -112, -.013, 0).box('#75684c', 9, .016, 13, 0, -.012, 112.6); for (let n = 111; n < 185; n += 6) roads.box('#b2aa6b', 2.8, .012, .1, n, .005, 0);
+  for (const [x, z, w, d] of OUTER_ROADS) roads.box('#494942', w, .018, d, x, -.012, z);
   mesh(roads, group);
   for (const place of SAFEHOUSES) buildSafehouse(place, group);
   const drawDoors = doorVisuals(group), drawGuns = armoury(group), drawGlints = glints(group);
+  const glassPaint = new T.MeshLambertMaterial({ color: '#729eac', transparent: true, opacity: .57, depthWrite: false });
+  const pane = new T.BoxGeometry(ACCESS.windowWidth - .12, ACCESS.lintel - ACCESS.sill - .1, .036);
+  const shards = new T.BufferGeometry(), halfPane = ACCESS.windowWidth / 2 - .06, bottomPane = (ACCESS.sill - ACCESS.lintel) / 2 + .05;
+  shards.setAttribute('position', new T.Float32BufferAttribute([
+    -halfPane, bottomPane, 0, -.32, bottomPane, 0, -halfPane, bottomPane + .45, 0,
+    -.32, bottomPane, 0, .04, bottomPane, 0, -.09, bottomPane + .24, 0,
+    .57, bottomPane, 0, halfPane, bottomPane, 0, halfPane, bottomPane + .56, 0,
+  ], 3));
+  shards.computeVertexNormals();
+  const shardPaint = new T.MeshBasicMaterial({ color: '#9cc6d0', transparent: true, opacity: .64, side: T.DoubleSide, depthWrite: false });
   for (const site of BUILDINGS) {
     const { cx, cz, w, d, h, loot } = site, root = new T.Group(), shell = new Kit(), interior = new Kit();
     group.add(root);
@@ -276,21 +327,48 @@ export function districts(scene) {
     interior.box('#777167', w - .19, .017, d - .19, cx, .012, cz);
     const [paintwork] = colorsOf(site), pat = ['Home', 'Mansion', 'Motel', 'Barn'].includes(site.type) ? 1 : 2;
     const ship = site.type === 'Yacht', high = ship || site.type === 'Prison';
-    for (const wall of buildingWalls(site)) shell.box(paintwork, wall.x1 - wall.x0, wall.h, wall.z1 - wall.z0, (wall.x0 + wall.x1) / 2, wall.h / 2, (wall.z0 + wall.z1) / 2, { pat: ship ? 0 : pat });
+    for (const wall of buildingWalls(site)) {
+      const bottom = wall.y0 ?? 0;
+      shell.box(paintwork, wall.x1 - wall.x0, wall.h - bottom, wall.z1 - wall.z0, (wall.x0 + wall.x1) / 2, (wall.h + bottom) / 2, (wall.z0 + wall.z1) / 2, { pat: ship ? 0 : pat });
+    }
+    const window = entryWindow(site);
+    let glass, brokenGlass, rug, rock;
+    if (window) {
+      const { x, z, side } = window, center = (ACCESS.lintel + ACCESS.sill) / 2;
+      const angle = side ? Math.PI / 2 : 0;
+      shell.at(x, 0, z, angle, (frame) => {
+        for (const y of [ACCESS.sill, ACCESS.lintel]) frame.box('#7b6e54', ACCESS.windowWidth + .16, .11, .43, 0, y, 0);
+        for (const edge of [-1, 1]) frame.box('#7b6e54', .09, ACCESS.lintel - ACCESS.sill, .38, edge * ACCESS.windowWidth / 2, center, 0);
+      });
+      glass = new T.Mesh(pane, glassPaint);
+      glass.position.set(x, center, z); glass.rotation.y = angle; root.add(glass);
+      brokenGlass = new T.Mesh(shards, shardPaint);
+      brokenGlass.position.copy(glass.position); brokenGlass.rotation.y = angle; root.add(brokenGlass);
+      const mat = houseKeyPlace(site, 'rug'), stone = houseKeyPlace(site, 'rock');
+      rug = new T.Group(); rock = new T.Group();
+      mesh(new Kit().box('#6a4736', .9, .035, .55, mat.x, .041, mat.z, { pat: 1 }), rug);
+      mesh(new Kit().add('#7e8175', new T.DodecahedronGeometry(.28), stone.x, .12, stone.z, { s: [1.35, .64, .86], ry: .5 }), rock);
+      root.add(rug, rock);
+    }
     const roof = new Kit();
-    if (ship) { yachtShip(root); roof.box('#8f8a80', w, .1, d, cx, h, cz); } else facade(site, shell, roof);
-    interior.box('#1b1916', w - .4, .04, d - .4, cx, h - .12, cz);
-    buildInterior(site, interior);
+    if (ship) { yachtShip(root); roof.box('#8f8a80', w, .1, d, cx, h, cz); } else { facade(site, shell, roof, window); landmark(site, shell, roof); }
+    interior.box('#6b675c', w - .4, .04, d - .4, cx, h - .12, cz, { lum: 2 });
+    const flight = upperStorey(site);
+    buildInterior(site, interior, flight);
+    if (flight) buildStorey(flight, interior);
     const inside = new T.Group(); root.add(inside);
     mesh(shell, root, high ? landmarkPaint : paint); mesh(interior, inside);
     const roofGroup = new T.Group(); root.add(roofGroup); mesh(roof, roofGroup, high ? landmarkPaint : paint);
     if (!ship) sign(site, root);
     const lootKit = new Kit();
-    salvageModel(lootKit, loot.x, loot.z, site.scrap);
-    const lootGroup = new T.Group(); root.add(lootGroup); mesh(lootKit, lootGroup);
+    const lootGroup = new T.Group(); root.add(lootGroup);
+    if (!outerSite(site)) {
+      salvageModel(lootKit, loot.x, loot.z, site.scrap);
+      mesh(lootKit, lootGroup);
+    }
     const marker = new T.Mesh(new T.RingGeometry(.68, .79, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#e9c37e' }));
     marker.position.set(site.x, .03, site.z); root.add(marker);
-    sites.push({ site, lootGroup, marker, inside });
+    sites.push({ site, lootGroup, marker, inside, glass, brokenGlass, rug, rock });
   }
   return {
     show(expanded, looted, siteStatus, gathering) {
@@ -298,10 +376,17 @@ export function districts(scene) {
       if (!expanded) return;
       moveLand(gathering.me, performance.now() / 1000);
       drawGathering(gathering);
+      drawLoose(gathering);
       drawDoors(gathering.doors);
       drawGuns(gathering);
       drawGlints(gathering);
-      for (const { site, lootGroup, marker, inside } of sites) {
+      for (const { site, lootGroup, marker, inside, glass, brokenGlass, rug, rock } of sites) {
+        if (glass) {
+          glass.visible = !openedWindow(gathering.found, site.id);
+          brokenGlass.visible = !glass.visible;
+          const key = houseKeyKind(gathering.seed, site.id);
+          rug.visible = key === 'rug'; rock.visible = key === 'rock';
+        }
         inside.visible = Math.hypot(Math.max(0, Math.abs(gathering.me.x - site.cx) - site.w / 2), Math.max(0, Math.abs(gathering.me.z - site.cz) - site.d / 2)) < 26; // furniture is not worth drawing from across town
         lootGroup.visible = !looted.has(site.id);
         marker.material.color.set(({ Claimed: '#9eda99', Infested: '#cf795d', Occupied: '#75b4d5' })[siteStatus(site)] ?? '#e9c37e');

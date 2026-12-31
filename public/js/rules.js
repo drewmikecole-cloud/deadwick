@@ -2,7 +2,7 @@
 export const HALF = 36; // the town runs from -36 to 36 in x and z
 
 export const GUNS = {
-  pistol: { name: 'Pistol', damage: 34, pellets: 1, spread: .012, every: .17, clip: 12, spare: Infinity, reload: 1.15, auto: false, kick: .022, range: 70 },
+  pistol: { name: 'Pistol', damage: 34, pellets: 1, spread: .012, every: .17, clip: 12, spare: 60, reload: 1.15, auto: false, kick: .022, range: 70 },
   shotgun: { name: 'Shotgun', damage: 19, pellets: 9, spread: .062, every: .8, clip: 6, spare: 36, reload: 2.1, auto: false, kick: .07, range: 28 },
   rifle: { name: 'Rifle', damage: 31, pellets: 1, spread: .018, every: .105, clip: 30, spare: 150, reload: 1.8, auto: true, kick: .014, range: 90 },
   crossbow: { name: 'Crossbow', damage: 130, pellets: 1, spread: .008, every: .5, clip: 1, spare: 14, reload: 1.7, auto: false, kick: .02, range: 60, quiet: true },
@@ -26,11 +26,15 @@ export function roll(seed, id) {
 /** What is waiting at a place: the id of a gun, or null for a bit of scrap. */
 export function gunAt({ id, kind, gun }, seed) {
   const r = roll(seed, id);
+  if (kind === 'corpse' && gun) return gun; // one authored starter pistol
+  const chance = { safe: .24, rack: .32, corpse: .09, glove: .045 }[kind] ?? 0;
+  if (r >= chance) return null;
   if (gun) return gun;
-  if (kind === 'safe' || kind === 'rack') return LONG_ARMS[Math.floor(r * LONG_ARMS.length)];
-  if (kind === 'corpse') return r < .5 ? 'pistol' : r < .65 ? 'shotgun' : r < .73 ? 'crossbow' : r < .8 ? 'hunting' : null;
-  return r < .45 ? 'pistol' : null; // glove compartments
+  if (kind === 'safe' || kind === 'rack') return LONG_ARMS[Math.floor(roll(seed, id + '-model') * LONG_ARMS.length)];
+  return kind === 'glove' || r < .065 ? 'pistol' : r < .079 ? 'shotgun' : 'hunting';
 }
+export const ACCESS = { carChance: .38, houseKeyChance: .6, reach: 1.75, windowWidth: 1.6, sill: .72, lintel: 2.13 };
+export const residential = ({ type }) => type === 'Home' || type === 'Mansion' || type === 'Apartment';
 /** Which of its hiding places the note with a safe's code is in. */
 export const noteOf = (safe, seed) => safe.notes[Math.floor(roll(seed, safe.id + '-note') * safe.notes.length)];
 export const safeCode = (seed, id) => String(1000 + Math.floor(roll(seed, id + '-code') * 9000));
@@ -50,10 +54,14 @@ export const TRAITS = [
 ];
 const NAMES = ['Ari', 'Bea', 'Cal', 'Dara', 'Ellis', 'Fern', 'Inez', 'Jules', 'Kit', 'Lena', 'Milo', 'Noor', 'Owen', 'Ren', 'Sam', 'Tess'];
 export const SHELTERS = [
-  { name: 'Shelter', cost: 0, beds: 3, detail: 'A place for the founding squad' },
-  { name: 'Infirmary', cost: 4, beds: 4, detail: 'An extra bed and faster recovery at base' },
-  { name: 'Watchtower', cost: 6, beds: 5, detail: 'An extra bed and 35% less damage at base' },
+  { name: 'Shelter', cost: 0, beds: 5, detail: 'Room for 5 people' },
+  { name: 'Infirmary', cost: 4, beds: 8, detail: 'Room for 8 people, and faster recovery at base' },
+  { name: 'Watchtower', cost: 6, beds: 12, detail: 'Room for 12 people, and 35% less damage at base. Draws hostile demands.' },
+  { name: 'Compound', cost: 9, beds: 16, detail: 'Room for 16 people, stronger walls and 45% less damage at base' },
+  { name: 'Citadel', cost: 13, beds: 20, detail: 'Room for 20 people, hardened defenses and 55% less damage at base' },
 ];
+export const TRIBUTE = { first: [110, 165], gap: [190, 290], supplies: [3, 6], wait: 40, cageRange: 2.8 };
+export const defenseScale = (level) => level >= 4 ? .45 : level === 3 ? .55 : level === 2 ? COMMUNITY.defendedDamage : 1;
 export const COMMUNITY = {
   starters: 3, startingSupplies: 2, recruitCost: 3, claimRange: 2.8, cacheRange: 2.1,
   homeRange: 5, doorRange: 2.8, claimThreatRange: 6, firstWaveDelay: 3, waveSupplies: 2,
@@ -80,7 +88,7 @@ export const CRAFT_RECIPES = {
   timber: { name: 'Craft Supplies with Wood', cost: { metal: 2, wood: 1 }, detail: 'Makes 4 supplies', output: 4 },
   hatchet: { name: 'Craft Hatchet', cost: { metal: 3, sticks: 2 }, detail: 'Unlocks tree cutting for the whole community' },
   shovel: { name: 'Craft Shovel', cost: { metal: 3, wood: 1 }, detail: 'Lets you dig graves for the fallen' },
-  ammo: { name: 'Craft Ammo', cost: { metal: 2 }, detail: 'Restocks your carried long guns and crossbow' },
+  ammo: { name: 'Craft Ammo', cost: { metal: 2 }, detail: 'Restocks every gun you carry' },
   bandage: { name: 'Craft Bandages', cost: { cloth: 2 }, detail: 'Makes 2 bandages', good: 'bandage', output: 2 },
   kit: { name: 'Craft Repair Kit', cost: { metal: 4, parts: 2 }, detail: 'Makes 1 repair kit for a car', good: 'kit', output: 1 },
   bag: { name: 'Craft Small Backpack', cost: { cloth: 6 }, detail: 'Room for 4 more stacks. One to a person' },
@@ -88,27 +96,28 @@ export const CRAFT_RECIPES = {
 };
 /** Goods for bartering that also do something for you. found: what each kind of building holds. */
 export const GOODS = {
-  food: { name: 'Canned food', use: 'Eat', heals: 25, detail: 'Restores 25 health', found: { Home: 2, Mansion: 3, Diner: 4, Mall: 4, School: 2, Church: 1, Grocery: 6, Apartment: 2, Motel: 1, Yacht: 5, Prison: 4, Barn: 3 } },
+  food: { name: 'Canned food', use: 'Eat', heals: 25, detail: 'Restores 25 health', found: { Home: 2, Mansion: 3, Diner: 4, Mall: 4, School: 2, Church: 1, Grocery: 6, Apartment: 2, Motel: 1, Hotel: 3, Yacht: 5, Prison: 4, Barn: 3, Zoo: 2, Aquarium: 2 } },
   snack: { name: 'Snacks', use: 'Eat', heals: 12, detail: 'Restores 12 health', found: {} },
-  water: { name: 'Bottled water', use: 'Drink', heals: 15, detail: 'Restores 15 health', found: { Grocery: 3, Yacht: 4 } },
+  water: { name: 'Bottled water', use: 'Drink', heals: 15, detail: 'Restores 15 health', found: { Grocery: 3, Hotel: 2, Gym: 3, Yacht: 4, Aquarium: 2 } },
   bandage: { name: 'Bandages', use: 'Use', heals: 40, detail: 'Restores 40 health', found: { Pharmacy: 3, Hospital: 2 } },
   medicine: { name: 'Medicine', use: 'Use', heals: 70, detail: 'Restores 70 health', found: { Hospital: 4, School: 1, Mall: 1, Arena: 1, Pharmacy: 3, Prison: 2 } },
   pills: { name: 'Painkillers', use: 'Take', heals: 30, detail: 'Restores 30 health', found: { Pharmacy: 2, Office: 1 } },
   firstaid: { name: 'First aid kit', use: 'Use', heals: 200, detail: 'Restores all health', found: { Hospital: 2, Police: 1, Prison: 1, Yacht: 1, Arena: 1 } },
   kit: { name: 'Repair kit', detail: 'Repairs one car', found: { Garage: 2, Hardware: 1, Barn: 1, Factory: 1 } },
   gas: { name: 'Gas can', detail: 'Fills the tank of one car', found: { Garage: 2, Barn: 1, Warehouse: 1, Factory: 1 } },
+  nines: { name: 'Pistol rounds', use: 'Load', fits: ['pistol'], per: 12, detail: 'For the pistol', found: { Police: 36, 'Gun Store': 48, Prison: 24, Garage: 12 } },
   rounds: { name: 'Rifle rounds', use: 'Load', fits: RIFLES, per: 15, detail: 'For the rifle, carbine and hunting rifle', found: { 'Gun Store': 60, Police: 30, Prison: 30 } },
   shells: { name: 'Shotgun shells', use: 'Load', fits: ['shotgun'], per: 6, detail: 'For the shotgun', found: { 'Gun Store': 18, Police: 12 } },
   bolts: { name: 'Crossbow bolts', use: 'Load', fits: ['crossbow'], per: 4, detail: 'For the crossbow', found: { 'Gun Store': 8 } },
-  ammo: { name: 'Ammo box', use: 'Load', detail: 'A quarter of a full load for your long guns and crossbow', found: { Police: 3, 'Gun Store': 4, Garage: 1 } },
+  ammo: { name: 'Ammo box', use: 'Load', detail: 'A quarter of a full load for every gun you carry', found: { Police: 3, 'Gun Store': 4, Garage: 1 } },
 };
 export const GATHER = { range: 1.45, benchRange: 2.8, chopRange: 1.65, boxRange: 1.5, wood: 5, regrow: 3, sticks: 3, starterItems: 2 };
 export const canCraft = (recipe, materials) => Object.entries(recipe.cost).every(([key, count]) => materials[key] >= count);
-export const newMaterials = () => ({ metal: 0, sticks: 0, wood: 0, cloth: 0, parts: 0, stone: 0, hatchet: false, shovel: false, map: false, goods: { food: 2, snack: 0, water: 1, bandage: 0, medicine: 0, pills: 0, firstaid: 0, kit: 0, gas: 0, rounds: 0, shells: 0, bolts: 0, ammo: 0 }, items: Object.fromEntries(Object.keys(SCRAP_ITEMS).map((id) => [id, 0])), wardrobe: [], bags: [] });
-export const CLAIM_LIMITS = [1, 3, 6];
+export const newMaterials = () => ({ metal: 0, sticks: 0, wood: 0, cloth: 0, parts: 0, stone: 0, hatchet: false, shovel: false, map: false, goods: { food: 2, snack: 0, water: 1, bandage: 0, medicine: 0, pills: 0, firstaid: 0, kit: 0, gas: 0, nines: 0, rounds: 0, shells: 0, bolts: 0, ammo: 0 }, items: Object.fromEntries(Object.keys(SCRAP_ITEMS).map((id) => [id, 0])), wardrobe: [], bags: [] });
+export const CLAIM_LIMITS = [1, 3, 6, 10, 15];
 export function claimRequirements(site, { level, living, strength, count }) {
   const needs = [];
-  if (count >= CLAIM_LIMITS[level]) needs.push('claim limit reached');
+  if (count >= (CLAIM_LIMITS[level] ?? CLAIM_LIMITS.at(-1))) needs.push('claim limit reached');
   if (level + 1 < site.tier) needs.push(`level ${site.tier}`);
   if (living < site.members) needs.push(`${site.members} survivors`);
   if (strength < site.strength) needs.push(`${site.strength} strength`);
@@ -156,8 +165,20 @@ export function wave(n) {
 }
 
 /** Pushes a round thing out of every solid box. Changes p. */
+const CELL = 8, REACH = 3, grids = new WeakMap(), none = [];
+/** The solid things around a point, for terrain with thousands of them: sorted once into squares, each with some margin. */
+function around(solids, x, z) {
+  if (solids.length < 400) return solids;
+  let grid = grids.get(solids);
+  if (!grid) {
+    grid = new Map();
+    for (const s of solids) for (let j = Math.floor((s.z0 - REACH) / CELL); j <= Math.floor((s.z1 + REACH) / CELL); j++) for (let i = Math.floor((s.x0 - REACH) / CELL); i <= Math.floor((s.x1 + REACH) / CELL); i++) { const key = i * 4096 + j, list = grid.get(key); if (list) list.push(s); else grid.set(key, [s]); }
+    grids.set(solids, grid);
+  }
+  return grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? none;
+}
 export function push(p, r, solids) {
-  for (const s of solids) {
+  for (const s of around(solids, p.x, p.z)) {
     if (p.x < s.x0 - r || p.x > s.x1 + r || p.z < s.z0 - r || p.z > s.z1 + r) continue;
     const cx = Math.max(s.x0, Math.min(s.x1, p.x)), cz = Math.max(s.z0, Math.min(s.z1, p.z)), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
     if (d >= r) continue;
@@ -190,7 +211,11 @@ export function rayPost(o, d, x, z, r, y0, y1) {
 /** Is there a clear straight way, wide enough to walk? */
 export function clear(ax, az, bx, bz, solids, r = .42) {
   const l = Math.hypot(bx - ax, bz - az) || 1, o = { x: ax, y: .5, z: az }, d = { x: (bx - ax) / l, y: 0, z: (bz - az) / l };
-  return !solids.some((s) => rayBox(o, d, { x0: s.x0 - r, x1: s.x1 + r, z0: s.z0 - r, z1: s.z1 + r, h: 1 }) < l);
+  const blocks = (s) => rayBox(o, d, { x0: s.x0 - r, x1: s.x1 + r, z0: s.z0 - r, z1: s.z1 + r, h: 1 }) < l;
+  if (solids.length < 400) return !solids.some(blocks);
+  let last = null; // the squares along the way; each reaches far enough to cover the gaps between these steps
+  for (let i = 0, n = Math.ceil(l / 4); i <= n; i++) { const list = around(solids, ax + (bx - ax) * i / n, az + (bz - az) * i / n); if (list !== last && list.some(blocks)) return false; last = list; }
+  return true;
 }
 
 /** Which way to walk from every square metre of the town to reach one spot. */

@@ -2,11 +2,11 @@
 import { DAY_SECONDS, push } from './rules.js';
 import { layout } from './interiors.js';
 
-/** gives: any one of these settles it. tool: something you must own, but keep. dead: how many zombies are around them. */
+/** Finding somebody and helping them costs you nothing. tool: something you must own, but keep. dead: how many zombies are around them. */
 export const TROUBLE = {
   siege: { plea: 'The dead have me surrounded!', shouts: ['Help! They are all around me!', 'Get them off me!', 'Somebody! Please!'], need: 'Kill the dead around them', dead: [3, 5] },
-  wounded: { plea: "I'm bleeding and I have nothing to stop it.", shouts: ['Help! I am hurt!', 'I can not walk far. Please!', 'Is anybody there?'], need: '1 medicine or 2 bandages', gives: [{ item: 'bandage', qty: 2 }, { item: 'medicine', qty: 1 }] },
-  hungry: { plea: "I haven't eaten in days. I can barely stand.", shouts: ['Hey! Do you have any food?', 'Please, anything to eat!', 'Over here!'], need: '2 canned food or 3 snacks', gives: [{ item: 'snack', qty: 3 }, { item: 'food', qty: 2 }] },
+  wounded: { plea: "I'm bleeding and I have nothing to stop it.", shouts: ['Help! I am hurt!', 'I can not walk far. Please!', 'Is anybody there?'], need: 'somebody to patch them up' },
+  hungry: { plea: "I haven't eaten in days. I can barely stand.", shouts: ['Hey! Do you have any food?', 'Please, anything to eat!', 'Over here!'], need: 'somebody to take them in' },
   trapped: { plea: 'A shelf came down on my leg. I need somebody to pry it off.', shouts: ['I am stuck! Help!', 'Can anybody hear me?', 'My leg is pinned!'], need: 'a crowbar, a hatchet or rusty tools', tool: true },
 };
 export const RESCUE = { first: 35, gap: [75, 120], callFirst: 20, callGap: [80, 130], streets: 2, calls: 2, near: 24, far: 42, hear: 32, wake: 34, drain: 20, bite: .55, rep: 45, stay: DAY_SECONDS, wait: DAY_SECONDS * 2, trust: 4, childOdds: .15 };
@@ -33,6 +33,7 @@ export function indoorSpot(place, kind, random = Math.random) {
 }
 
 const LOOKS = {
+  Clinic: 'a low clinic with a red cross', Gym: 'a gym with a blue canopy',
   Home: 'a house with a porch', Mansion: 'a big old mansion with white columns', Church: 'a church with a steeple', Garage: 'a garage with old tires by the door', Diner: 'a diner with a red and white awning', Office: 'an office block with a mast on the roof', Warehouse: 'a warehouse with a round roof', Factory: 'a factory with two tall chimneys', Hospital: 'the hospital, there is a red cross on the roof',
   School: 'a school with a clock tower', Mall: 'the shopping mall', Arena: 'the sports arena, under the dome', Police: 'a police station, blue and red lamps over the door', 'Gun Store': 'a gun store with bars on the windows', Grocery: 'a grocery with a green awning', Pharmacy: 'a pharmacy with a green cross on it', Clothing: 'a clothes shop with a pink awning', Hardware: 'a hardware store with an orange awning', Electronics: 'a phone shop with a blue awning', Apartment: 'a block of flats with balconies', Motel: 'a motel with a tall sign',
   Yacht: 'a huge white yacht on the bed of a dry lake', Prison: 'the prison, behind the high walls and watchtowers', Barn: 'a red barn on a farm',
@@ -46,9 +47,5 @@ export function directions(place, room, buildings) {
   const gap = Math.hypot(mark.cx - place.cx, mark.cz - place.cz);
   return `I'm in ${LOOKS[place.type]}, ${r < 40 ? `${how} the fountain, on the ${way} side` : `${how} ${way} of the fountain`}. ${gap < 60 ? `I can see ${LOOKS[mark.type].replace(/,.*/, '').replace(/^the /, 'the ')} from here, to the ${wayFrom({ x: place.cx, z: place.cz }, { x: mark.cx, z: mark.cz })}. ` : ''}${room ? `Look in the ${room.toLowerCase()}.` : 'I am in the hallway.'}`;
 }
-/** Can you settle it with what you have? Returns what you would hand over, true for a tool, or null. */
-export function remedy(kind, { count, tool }) {
-  const { gives, tool: needs } = TROUBLE[kind];
-  if (needs) return tool ? true : null;
-  return gives?.find(({ item, qty }) => count(item) >= qty) ?? null;
-}
+/** Can you help them right now? The dead have to be gone first, and a trapped leg takes a tool. */
+export const remedy = (kind, { tool }) => kind === 'siege' ? false : !TROUBLE[kind].tool || !!tool;

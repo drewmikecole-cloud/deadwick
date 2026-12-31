@@ -35,6 +35,6 @@ try {
   // you walk out through the door, spikes hurt, a bed makes room, and it is all there after a reload
   await p.evaluate(() => Object.assign(DW.me, { x: -11.5, z: -9.5, yaw: 0, pitch: -.9 })); await press('gun7'); await click(); assert.ok(await p.evaluate(() => DW.builds().some(({ type }) => type === 'bed')), 'a bed indoors');
   const count = await p.evaluate(() => DW.builds().length); await load('Community', 'Continue Talk Test'); assert.equal(await p.evaluate(() => DW.builds().length), count);
-  await p.evaluate(() => { DW.input.pressed.add('community'); DW.step(1 / 60); }); await p.getByRole('button', { name: 'Camp', exact: true }).click(); assert.match(await p.locator('#community-summary').textContent(), /3\/4 beds/);
+  await p.evaluate(() => { DW.input.pressed.add('community'); DW.step(1 / 60); }); await p.getByRole('button', { name: 'Camp', exact: true }).click(); assert.match(await p.locator('#community-summary').textContent(), /3\/6 members/);
   assert.deepEqual(bad, []); console.log('Build test passed', JSON.stringify(siege));
 } finally { await b.close(); s.closeAllConnections(); s.close(); }

@@ -24,7 +24,7 @@ export const ITEMS = {
   pills: { one: 'pack of painkillers', many: 'packs of painkillers', worth: 3.5 }, firstaid: { one: 'first aid kit', many: 'first aid kits', worth: 11 }, kit: { one: 'repair kit', many: 'repair kits', worth: 10 }, gas: { one: 'gas can', many: 'gas cans', worth: 8 },
   bat: { one: 'baseball bat', many: 'baseball bats', worth: 5 }, machete: { one: 'machete', many: 'machetes', worth: 6 }, crowbar: { one: 'crowbar', many: 'crowbars', worth: 6 },
 };
-export const TALK = { range: 3, hail: 13, earshot: 14, passageWorth: 9, joinRep: 25, memories: 14, lines: 16, room: 4, threatTrust: 12, calledTrust: 18 };
+export const TALK = { range: 3, hail: 13, earshot: 14, passageWorth: 9, memories: 14, lines: 16, threatTrust: 12, calledTrust: 18 };
 const isItem = (id) => typeof id === 'string' && Object.hasOwn(ITEMS, id);
 export const isWeapon = (id) => Object.hasOwn(GUNS, id);
 export const amount = ({ item, qty }) => `${qty} ${ITEMS[item][qty === 1 ? 'one' : 'many']}`;
@@ -97,11 +97,11 @@ export function gain(npc, { item, qty }) {
   return wanted * worth * 2.2 + (qty - wanted) * worth * (npc.role === 'trader' ? 1 : .8);
 }
 export const cost = (npc, { item, qty }) => ITEMS[item].worth * qty * (needOf(npc, item) ? 2.2 : 1);
-export const margin = (npc) => clamp(1 + npc.nature.greed * .35 - npc.rep / 250, .75, 1.7);
+export const margin = (npc, world) => clamp(1 + npc.nature.greed * .35 - (npc.rep + (world?.rapport?.points ?? 0) * .4) / 250, .75, 1.7);
 const passagePrice = (npc, world) => TALK.passageWorth * (1 + Math.max(0, -world.trust) / 100) * (grudge(npc) ? 2 : 1);
 const total = (entries, f) => entries.reduce((sum, entry) => sum + f(entry), 0);
 export function fair(npc, { give, want, passage }, world) {
-  return total(want, (e) => gain(npc, e)) + .01 >= (total(give, (e) => cost(npc, e)) + (passage ? passagePrice(npc, world) : 0)) * margin(npc);
+  return !!world.community || total(want, (e) => gain(npc, e)) + .01 >= (total(give, (e) => cost(npc, e)) + (passage ? passagePrice(npc, world) : 0)) * margin(npc, world);
 }
 /** The least they would ask for these goods, starting from what they need and you carry. */
 export function asking(npc, { give = [], passage = false }, world) {
@@ -137,6 +137,7 @@ export function cleanOffer(raw) {
 export function problems(npc, offer, world, { price = true } = {}) {
   const wrong = [], { give, want, passage } = offer;
   if (!give.length && !want.length && !passage) wrong.push('the offer is empty');
+  if (world.community && (passage || [...give, ...want].some(({ item }) => isWeapon(item)))) wrong.push('only supplies can be shared here');
   for (const { item, qty } of give) {
     if (count(npc, item) < qty) wrong.push(`${npc.name} has ${count(npc, item) ? `only ${amount({ item, qty: count(npc, item) })}` : `no ${ITEMS[item].one}`}`);
     else if (spare(npc, item) < qty) wrong.push(`${npc.name} will not part with the ${ITEMS[item].one}`);
@@ -170,6 +171,7 @@ export function settle(npc, raw, world) {
     world.wallet.add(item, qty);
   }
   npc.offer = null;
+  if (world.community) return { ok: true, kind: 'share', offer };
   if (passage) world.passage();
   if (!give.length && !passage) {
     shift(npc, Math.min(40, worth * 1.6));
@@ -200,11 +202,10 @@ export function rulings(npc, world) {
     : npc.nature.pride > .65 && npc.nature.warmth < .5 ? { result: 'partly', why: 'words are cheap to them; a gift would mean more' } : { result: 'accepted', why: 'they are willing to let it go' };
   const hint = npc.needs[0] ? `${listing([npc.needs[0]])}, given freely` : 'fair deals and time';
   const join = npc.stationed || npc.faction && npc.nature.loyalty > .6 ? { agrees: false, why: `they are loyal to ${world.factionName}`, hint: `Their faction would trust the player more for ${hint}, or for aid sent over the radio` }
-    : npc.call && !npc.call.helped ? { agrees: false, why: 'they are in trouble and need help first', hint: `They need this first: ${TROUBLE[npc.call.kind].need}` }
+    : npc.call && !npc.call.helped && ['siege', 'trapped'].includes(npc.call.kind) ? { agrees: false, why: 'they are in trouble and need help first', hint: `They need this first: ${TROUBLE[npc.call.kind].need}` }
     : angry ? { agrees: false, why: 'the player threatened them and has not made up for it', hint: 'An apology first' }
-      : npc.rep < TALK.joinRep ? { agrees: false, why: 'they hardly know the player', hint: `It would help to bring them ${hint}` }
-        : !world.room ? { agrees: false, why: 'the player has no bed free for them', hint: 'Upgrade the base for another bed' }
-          : { agrees: true, why: kindness ? `they remember: ${kindness.text} (day ${kindness.day})` : 'they have come to trust the player' };
+      : !world.room ? { agrees: false, why: 'the player has no bed free for them', hint: 'Upgrade the base to make room for more people' }
+          : { agrees: true, why: kindness ? `they remember: ${kindness.text} (day ${kindness.day})` : 'they would rather not be alone out here' };
   const passage = !npc.faction ? { result: 'none', why: 'they hold no territory' } : world.truce ? { result: 'already', why: 'the player already has safe passage' }
     : factionStanding(world.trust) === 'Friendly' || factionStanding(world.trust) === 'Allied' ? { result: 'free', why: 'the player is a friend here and may pass anyway' } : { result: 'toll', offer: asking(npc, { passage: true }, world), why: 'nobody passes for free' };
   return { threat, apology, join, passage };
@@ -280,7 +281,7 @@ export function scene(npc, world, ruling) {
     now: { day: world.day, time: world.clock, factionTrustInPlayer: npc.faction ? `${factionStanding(world.trust)} (${world.trust})` : 'does not apply', nearby: world.nearby },
     factions: world.facts,
     openOffer: npc.offer,
-    prices: Object.fromEntries(Object.keys(ITEMS).filter((id) => spare(npc, id) || world.wallet.count(id)).map((id) => [id, { oneYouGive: +(cost(npc, { item: id, qty: 1 }) * margin(npc)).toFixed(1), oneYouGet: +gain(npc, { item: id, qty: 1 }).toFixed(1) }])),
+    prices: Object.fromEntries(Object.keys(ITEMS).filter((id) => spare(npc, id) || world.wallet.count(id)).map((id) => [id, { oneYouGive: +(cost(npc, { item: id, qty: 1 }) * margin(npc, world)).toFixed(1), oneYouGet: +gain(npc, { item: id, qty: 1 }).toFixed(1) }])),
     rulings: ruling,
   };
 }

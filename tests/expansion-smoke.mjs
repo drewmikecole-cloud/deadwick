@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+
+const server = await serve(8027);
+const browser = await chromium.launch({ channel: process.env.DW_CHANNEL, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(45000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  const open = async () => {
+    await page.goto('http://127.0.0.1:8027/');
+    await page.waitForFunction(() => window.DW);
+    await page.evaluate(() => DW.manual(true));
+    await click('Community');
+  };
+  const shot = async (name) => {
+    if (!process.env.DW_SHOTS) return;
+    await page.evaluate(() => { document.getElementById('say').style.display = 'none'; DW.draw(); });
+    await page.screenshot({ path: `${process.env.DW_SHOTS}-${name}.tmp.png` });
+  };
+  const step = (key) => page.evaluate((name) => {
+    if (name) DW.input.pressed.add(name);
+    DW.step(1 / 60);
+    return document.getElementById('ask').textContent;
+  }, key);
+  await open();
+  await click('New Save 1');
+  await click('Start Campaign');
+  await click('Skip Cutscene');
+  await step();
+  assert.match(await page.locator('#distance').textContent(), /0\/6 rooms cleared/);
+  await page.evaluate(() => Object.assign(DW.me, { x: -12, z: -11, vx: 0, vz: 0 }));
+  await step();
+  assert.match(await step('use'), /0\/6 rooms cleared/);
+  assert.equal(await page.evaluate(() => {
+    const guard = DW.horde.list.find(({ siteId }) => siteId === 'camp');
+    guard.health = 0;
+    DW.step(1 / 60);
+    return DW.horde.list.filter(({ siteId, health }) => siteId === 'camp' && health > 0).length;
+  }), 5);
+  await shot('clearance');
+  await step('pause');
+  await open();
+  await click('Continue Save 1');
+  assert.match(await step('use'), /1\/6 rooms cleared/);
+  await page.evaluate(() => {
+    for (const zombie of DW.horde.list) if (zombie.siteId === 'camp') zombie.health = 0;
+  });
+  await step();
+  assert.match(await step(), /Claim Crossroads Camp as base/);
+  await step('use');
+  assert.equal(await page.evaluate(() => {
+    return JSON.parse(localStorage.getItem('lost-hope.campaigns.v1')).slots[0].base;
+  }), 'camp');
+
+  const item = await page.evaluate(async () => {
+    const { SITE_LOOT } = await import('./js/field-loot.js');
+    const { clear, push } = await import('./js/rules.js');
+    for (const spot of SITE_LOOT.get('reed-office')) for (let n = 0; n < 16; n++) {
+      const a = n / 16 * Math.PI * 2, x = spot.reach.x + Math.cos(a) * .75, z = spot.reach.z + Math.sin(a) * .75;
+      if (Math.hypot(x - spot.x, z - spot.z) > 1.5 || !clear(x, z, spot.reach.x, spot.reach.z, DW.solids, 0)) continue;
+      const position = push({ x, z }, .38, DW.solids);
+      if (position.x !== x || position.z !== z) continue;
+      Object.assign(DW.me, { x, z, yaw: Math.atan2(x - spot.x, z - spot.z), pitch: -.48, vx: 0, vz: 0 });
+      DW.step(1 / 60);
+      if (document.getElementById('ask').textContent.includes(`Take ${spot.name}`)) return spot;
+    }
+    return null;
+  });
+  assert.ok(item, 'A furnished room in the new district has a reachable loose item');
+  await shot('loose-item');
+  await step('use');
+  assert.ok(await page.evaluate((id) => DW.arsenal().found.includes(id), item.id));
+  await open();
+  await click('Continue Save 1');
+  assert.ok(await page.evaluate((id) => DW.arsenal().found.includes(id), item.id));
+
+  await page.evaluate(() => {
+    DW.materials().map = true;
+    DW.input.pressed.add('community');
+    DW.step(1 / 60);
+  });
+  await click('Camp');
+  const locations = await page.locator('#locations').textContent();
+  for (const name of ['Mill Creek County Jail', 'Cedar Athletic Club', 'Reedwater Galleria', 'Founders Memorial Stadium']) assert.ok(locations.includes(name));
+  await click('Map');
+  if (process.env.DW_SHOTS) await page.locator('#town-map').screenshot({ path: `${process.env.DW_SHOTS}-full-map.tmp.png` });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await shot('valley-map');
+  await page.locator('#resume').click();
+  await page.evaluate(() => Object.assign(DW.me, { x: 220, z: 103, yaw: .2, pitch: -.08, vx: 0, vz: 0 }));
+  await step();
+  await shot('reedwater-pond');
+  assert.deepEqual(errors, []);
+  console.log('Expansion test passed');
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+}

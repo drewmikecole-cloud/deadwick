@@ -2,13 +2,13 @@
 import * as T from '../vendor/three.module.js';
 import { Kit, canvasTex } from './kit.js';
 import { townPaint } from './town.js';
-import { BOATS, DOCKS, FARMS, FARM_LANE, HARVEST, HAY, LAKE, PASS, PRISON, PRISON_BUS, YACHT, bankAt, bowAt, depth, fenceOf, rise } from './valley.js';
+import { BOATS, DOCKS, FARMS, FARM_LANE, HARVEST, HAY, LAKE, PASS, PONDS, PRISON, PRISON_BUS, YACHT, bankAt, bowAt, depth, fenceOf, rise } from './valley.js';
 
 const PI = Math.PI, hash = (n) => { const s = Math.sin(n * 78.233) * 43758.5453; return s - Math.floor(s); };
 /** The same paint, but seen from much further away: for things that stand out above the town. */
 function farther(material, thick, most) {
   const before = material.onBeforeCompile;
-  material.onBeforeCompile = (q, r) => { before?.call(material, q, r); q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', `gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,min(${most.toFixed(3)},1.-exp(-vFogDepth*${thick.toFixed(5)})));`); };
+  material.onBeforeCompile = (q, r) => { before?.call(material, q, r); q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', `float haze=max(0.,fogDensity-.0165); gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,min(min(.95,${most.toFixed(3)}+haze*8.),1.-exp(-vFogDepth*(${thick.toFixed(5)}+haze*.42))));`); };
   material.customProgramCacheKey = () => `farther-${thick}-${most}`;
   return material;
 }
@@ -36,6 +36,39 @@ function mountains(group) {
   const pines = new T.InstancedMesh(k.geometry(), farther(new T.MeshLambertMaterial({ vertexColors: true }), .0062, .9), at.length);
   at.forEach(([x, y, z], i) => { const s = .8 + hash(i * 3.3) * .9; pines.setMatrixAt(i, M.compose(new T.Vector3(x, y, z), turn.setFromAxisAngle(up, i), new T.Vector3(s, s * (.9 + hash(i) * .5), s))); });
   pines.computeBoundingSphere(); group.add(pines);
+}
+
+export function pondBanks(group) {
+  const kit = new Kit();
+  const ripples = canvasTex(256, 256, (canvas) => {
+    canvas.fillStyle = '#486e70';
+    canvas.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 320; i++) {
+      const x = hash(i + .2) * 256, z = hash(i + .7) * 256, w = 6 + hash(i + 1) * 28;
+      const line = canvas.createLinearGradient(x, z, x + w, z);
+      line.addColorStop(0, '#9ac1b800');
+      line.addColorStop(.45, i % 3 ? '#9ac1b83b' : '#233d4d59');
+      line.addColorStop(1, '#9ac1b800');
+      canvas.fillStyle = line;
+      canvas.fillRect(x, z, w, 1);
+    }
+  });
+  const water = new T.MeshLambertMaterial({ map: ripples, color: '#92afaa' });
+  for (const { x, z, rx, rz } of PONDS) {
+    const flat = new T.CircleGeometry(1, 48).rotateX(-PI / 2);
+    kit.add('#695f44', flat, x, -.011, z, { s: [rx + 2.4, 1, rz + 2.4], pat: 4 });
+    const pool = new T.Mesh(flat, water);
+    pool.scale.set(rx, 1, rz);
+    pool.position.set(x, .018, z);
+    group.add(pool);
+    for (let i = 0; i < 44; i++) {
+      const a = i / 44 * 2 * PI, px = x + Math.cos(a) * (rx + .35), pz = z + Math.sin(a) * (rz + .35);
+      if (Math.abs(pz - z) < 3 || i % 7 < 2) continue;
+      for (let stem = 0; stem < 3; stem++) kit.rod(stem % 2 ? '#78814c' : '#5c7145', .015, .025, .36 + hash(i + stem) * .5, px + stem * .15, .27, pz + stem * .12, 5, { rz: stem * .13 });
+      kit.ball('#80786a', .31 + hash(i) * .27, px - .2, .13, pz, [1.4, .65, 1], 7);
+    }
+  }
+  put(kit, group, landmarkPaint);
 }
 
 function lake(group) {

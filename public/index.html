@@ -17,10 +17,10 @@
   <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="from"></div>
   <div id="top"><div id="clock"></div><div id="wave"></div><div id="left"></div></div>
   <div id="points"><b>0</b><span></span></div>
-  <div id="objective"><span id="bearing"></span><div><strong id="destination"></strong><small id="distance"></small><small id="building-status"></small></div></div>
+  <div id="objective"><span id="bearing"></span><div><strong id="destination"></strong><small id="distance"></small><small id="building-status"></small><small id="room-status"></small></div></div>
   <div id="life"><div><i></i></div><span>100</span></div>
   <div id="ammo"><small></small><b>12</b><span></span></div>
-  <div id="ask"></div><div id="say"></div>
+  <div id="stealth-status"></div><div id="ask"></div><div id="say"></div>
 </div>
 <button id="community" type="button" aria-controls="community-panel" aria-expanded="false">Community</button>
 <button id="squad-open" type="button" aria-controls="squad-panel" hidden>Squad</button>
@@ -31,15 +31,22 @@
   <div id="squad-view"><div id="squad-list"></div><aside id="squad-card" aria-live="polite"></aside><h2 id="squad-name"></h2></div>
   <div id="obituary-view" hidden></div>
   <footer id="squad-bar"><p id="squad-status" role="status"></p>
-    <button id="squad-control" type="button"><kbd>T</kbd>Take Control</button><button id="squad-order" type="button"><kbd>G</kbd><span></span></button><button id="squad-retire" type="button"><kbd>X</kbd><span></span></button>
+    <button id="squad-control" type="button"><kbd>T</kbd>Take Control</button><button id="squad-chat" type="button" hidden>Talk to squadmate</button><button id="squad-order" type="button"><kbd>G</kbd><span></span></button><button id="squad-retire" type="button"><kbd>X</kbd><span></span></button>
     <button id="all-follow" type="button" data-everyone="follow">Everyone follow me</button><button id="all-base" type="button" data-everyone="base">Everyone back to base</button><button id="squad-close" type="button"><kbd>Esc</kbd>Resume</button></footer>
+</section>
+<section id="tribute-dialog" role="dialog" aria-modal="true" aria-labelledby="tribute-title" hidden>
+  <h2 id="tribute-title"></h2>
+  <p id="tribute-details"></p>
+  <div class="tribute-actions"><button id="tribute-pay" type="button"></button><button id="tribute-refuse" type="button"></button><button id="tribute-leave" type="button">Step away</button></div>
 </section>
 <section id="talk" role="dialog" aria-modal="true" aria-labelledby="talk-name" hidden>
   <header><div id="talk-who"></div><button id="talk-leave" type="button">Leave</button></header>
+  <div id="talk-actions"><button id="talk-chat" type="button" aria-expanded="false">Chat</button><button id="talk-trade" type="button">Trade</button><button id="talk-threat" type="button">Threaten</button><button id="talk-order" type="button" hidden></button></div>
+  <div id="talk-topics" hidden><button type="button" data-topic="check">How are you holding up?</button><button type="button" data-topic="road">Talk about the road</button><button type="button" data-topic="story">Ask about their past</button></div>
   <div id="talk-log" role="log"></div>
   <div id="talk-offer" hidden></div>
   <div id="talk-chips" hidden><button id="talk-join" type="button">Ask to join</button><button id="talk-farewell" type="button" hidden>Send them on their way</button></div>
-  <form id="talk-form" autocomplete="off"><input id="talk-text" type="text" maxlength="300" aria-label="What you say" enterkeyhint="send"><button id="talk-send" type="submit">Say</button><button id="talk-trade" type="button">Trade</button></form>
+  <form id="talk-form" autocomplete="off"><input id="talk-text" type="text" maxlength="300" aria-label="What you say" enterkeyhint="send"><button id="talk-send" type="submit">Say</button></form>
   <small id="talk-voice"></small>
 </section>
 <section id="community-panel" role="dialog" aria-modal="true" aria-labelledby="community-title" hidden>
@@ -64,12 +71,13 @@
 </section>
 <div id="touch">
   <div id="stick"><div id="nub"></div></div>
-  <button data-do="build" hidden>Build</button><button data-do="retire" hidden>Remove</button><button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="use" hidden>Use</button><button data-do="pause" aria-label="Pause">II</button>
+  <button data-do="build" hidden>Build</button><button data-do="retire" hidden>Remove</button><button data-do="fire" aria-label="Fire">Fire</button><button data-do="aim">Aim</button><button data-do="reload">Reload</button><button data-do="swap">Swap</button><button data-do="jump">Jump</button><button data-do="melee">Melee</button><button data-do="crouch" aria-pressed="false">Crouch</button><button data-do="use" hidden>Use</button><button data-do="pause" aria-label="Pause">II</button>
 </div>
 <main id="menu">
   <div class="menu-shell">
     <h1>Lost Hope</h1>
     <p id="lead" hidden></p>
+    <div id="boot" role="status"><b id="boot-title">Loading</b><i><span id="boot-bar"></span></i><small id="boot-text">Getting the town ready…</small><button id="boot-again" type="button" hidden>Try again</button></div>
     <nav class="menu-actions" aria-label="Game menu">
       <button id="campaign-open" type="button" aria-labelledby="community-menu-label"><span id="community-menu-label">Community</span><small>Start or continue a saved settlement</small></button>
       <button id="play" type="button" aria-labelledby="play-label"><span id="play-label">Waves Mode</span><small id="waves-description">Fight off escalating waves</small></button>
@@ -99,5 +107,36 @@
   <button id="skip-intro" type="button">Skip Cutscene</button>
 </section>
 <noscript>Lost Hope needs JavaScript.</noscript>
+<script>
+// The buttons only show once the game runs. If it cannot start, because the browser kept files of an older version, everything is fetched anew once.
+(() => {
+  const $ = (id) => document.getElementById(id), root = document.documentElement, FILES = 95, began = Date.now(), key = 'deadwick.refetched';
+  let failed = false;
+  const past = () => { try { return Number(sessionStorage.getItem(key)) || 0; } catch { return Date.now(); } };
+  root.classList.add('booting');
+  const refetch = async () => {
+    try { sessionStorage.setItem(key, Date.now()); } catch { /* no storage */ }
+    $('boot-title').textContent = 'Updating'; $('boot-text').textContent = 'Getting the newest version…'; $('boot-again').hidden = true;
+    const files = new Set([location.href.split('#')[0], ...performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.startsWith(location.origin) && /\.(js|css|json|bin)$/.test(name))]);
+    await Promise.race([Promise.allSettled([...files].map((file) => fetch(file, { cache: 'reload' }).then((answer) => answer.arrayBuffer()))), new Promise((go) => setTimeout(go, 20000))]);
+    location.reload();
+  };
+  const trouble = (text) => {
+    if (window.DW || failed) return;
+    failed = true;
+    if (location.protocol.startsWith('http') && Date.now() - past() > 60000) { refetch(); return; }
+    $('boot-title').textContent = 'The game could not start'; $('boot-text').textContent = text; $('boot-again').hidden = false;
+  };
+  $('boot-again').onclick = refetch;
+  addEventListener('error', (event) => { if (event.target?.tagName === 'IMG') return; trouble(event.target?.tagName === 'SCRIPT' ? location.protocol === 'file:' ? 'Open it from its web address, not as a file.' : 'A file did not arrive. Check your connection.' : /webgl/i.test(event.message ?? '') ? 'Your browser has 3D graphics turned off. Turn on hardware acceleration, or try another browser.' : event.message || 'Something went wrong while loading.'); }, true);
+  addEventListener('unhandledrejection', (event) => trouble(String(event.reason?.message ?? event.reason)));
+  const watch = setInterval(() => {
+    if (window.DW) { clearInterval(watch); root.classList.remove('booting'); return; }
+    if (failed) return;
+    $('boot-bar').style.width = `${Math.min(96, performance.getEntriesByType('resource').length / FILES * 100)}%`;
+    if (Date.now() - began > 25000) { $('boot-text').textContent = 'This is taking long. It keeps trying on a slow connection.'; $('boot-again').hidden = false; }
+  }, 100);
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body></html>

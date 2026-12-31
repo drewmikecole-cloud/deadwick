@@ -75,16 +75,16 @@ export class Zombies {
     this.list.push(o); return o;
   }
   /** target: { x, z }. seek(zombie) can give one of them another target. bite(zombie) is called when a blow lands; moan(zombie) now and then. */
-  step(dt, prey, field, solids, { bite, moan, seek }) {
+  step(dt, prey, field, solids, { bite, moan, seek, route }) {
     for (const mesh of this.meshes) mesh.count = 0; // everybody still here is written in again below
     for (let n = this.list.length - 1; n >= 0; n--) {
       const z = this.list[n]; z.hit = Math.max(0, z.hit - dt * 3.2);
       if (z.health <= 0) { z.dead += dt; if (z.dead > 6) { this.free(z); this.list.splice(n, 1); } else this.pose(z, 0); continue; }
       if (z.rise < 1) { z.rise += dt / (z.kind === 'runner' ? 1 : 1.7); this.pose(z, 0); continue; }
       const target = seek?.(z) ?? prey, dx = target.x - z.x, dz = target.z - z.z, d = Math.hypot(dx, dz) || 1, near = 1.15 + .35 * z.size; z.cool -= dt; z.voice -= dt; if (z.voice < 0) { z.voice = 3 + Math.random() * 7; moan?.(z); }
-      if (z.swing > 0) { const before = z.swing; z.swing -= dt / .85; if (before > .45 && z.swing <= .45 && d < near + .5) bite?.(z); if (z.swing <= 0) { z.swing = 0; z.cool = .25; } }
-      else if (bite && d < near && z.cool <= 0) z.swing = 1;
-      let vx = 0, vz = 0; if (!z.swing && d > near * .8) { if (d < 9 && clear(z.x, z.z, target.x, target.z, solids)) { vx = dx / d; vz = dz / d; } else { field.way(z.x, z.z, way); vx = way.x; vz = way.z; } }
+      if (z.swing > 0) { const before = z.swing; z.swing -= dt / .85; if (target.attack !== false && before > .45 && z.swing <= .45 && d < near + .5) bite?.(z); if (z.swing <= 0) { z.swing = 0; z.cool = .25; } }
+      else if (target.attack !== false && bite && d < near && z.cool <= 0) z.swing = 1;
+      let vx = 0, vz = 0; if (!z.swing && target !== z && d > near * .8) { if (d < 9 && clear(z.x, z.z, target.x, target.z, solids)) { vx = dx / d; vz = dz / d; } else { (route?.(target) ?? field).way(z.x, z.z, way); vx = way.x; vz = way.z; } }
       for (const o of this.list) { if (o === z || o.health <= 0) continue; const ax = z.x - o.x, az = z.z - o.z, a = Math.hypot(ax, az), want = .42 * (z.size + o.size); if (a < want && a > .001) { const k = (want - a) / want * 1.6; vx += ax / a * k; vz += az / a * k; } }
       const limp = .75 + .4 * Math.sin(z.phase * 2) * (z.kind === 'runner' ? .3 : 1), pace = z.speed * limp * (1 - .75 * z.hit); z.x += vx * pace * dt; z.z += vz * pace * dt; push(z, Math.min(.4, .34 * z.size), solids);
       const moved = Math.hypot(z.x - z.lx, z.z - z.lz) / dt; z.lx = z.x; z.lz = z.z; z.phase += dt * (1.2 + moved * 2.3 / z.size);
