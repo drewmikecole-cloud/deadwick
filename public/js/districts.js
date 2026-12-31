@@ -21,22 +21,6 @@ function mesh(kit, parent, material = paint) {
   parent.add(model);
 }
 
-function sign(site, parent) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 112;
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#202820'; g.fillRect(0, 0, 512, 112);
-  g.strokeStyle = '#c5b887'; g.lineWidth = 5; g.strokeRect(8, 8, 496, 96);
-  g.fillStyle = '#eee6c4'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = 'bold 42px Arial'; g.fillText(site.name.toUpperCase(), 256, 56, 466);
-  const texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace;
-  const width = Math.min(site.w - .8, Math.max(3, site.name.length * .35));
-  const board = new T.Mesh(new T.PlaneGeometry(width, width * .19), new T.MeshBasicMaterial({ map: texture }));
-  board.position.set(site.cx, site.h - .65, site.cz + site.d / 2 * site.door + site.door * (['Apartment', 'Motel'].includes(site.type) ? 1.45 : site.id === 'lodge' ? .52 : .34));
-  board.rotation.y = site.door < 0 ? Math.PI : 0;
-  parent.add(board);
-}
-
 function buildInterior(site, kit, flight) {
   const { cx, cz, w, d, type } = site;
   if (type === 'Arena') {
@@ -175,7 +159,6 @@ function buildSafehouse(place, parent) {
   for (const { x0, x1, z0, z1 } of layout(place).rooms) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; kit.rod('#24282a', .02, .02, .3, x, 2.6, z, 6).rod('#3a3d38', .24, .1, .16, x, 2.42, z, 10); glow.ball('#ffdf9c', .11, x, 2.32, z); }
   mesh(kit, parent);
   parent.add(new T.Mesh(glow.geometry(), new T.MeshBasicMaterial({ vertexColors: true })));
-  sign(place, parent);
 }
 
 /** Double doors for the shelters and the current base. Each leaf turns on its hinge. */
@@ -359,7 +342,6 @@ export function districts(scene) {
     const inside = new T.Group(); root.add(inside);
     mesh(shell, root, high ? landmarkPaint : paint); mesh(interior, inside);
     const roofGroup = new T.Group(); root.add(roofGroup); mesh(roof, roofGroup, high ? landmarkPaint : paint);
-    if (!ship) sign(site, root);
     const lootKit = new Kit();
     const lootGroup = new T.Group(); root.add(lootGroup);
     if (!outerSite(site)) {
