@@ -219,8 +219,12 @@ try {
     Object.assign(DW.me, { x: -12, z: -12 }); Object.assign(DW.spawnAt('walker', -12, -13, 9999), { prey: null, mull: 1e9 }); frames(150);
     siege.bitten = DW.me.infectedUntil !== null; DW.mates().forEach((mate) => { mate.courage = 'steady'; });
     Object.assign(DW.me, { infectedUntil: null, health: DW.me.most }); DW.horde.clear(); frames(1);
-    // the door is no obstacle to you
-    Object.assign(DW.me, { x: -12, z: -9, yaw: Math.PI, vx: 0, vz: 0 }); DW.input.keys.add('KeyW'); frames(60); DW.input.keys.clear();
+    // Walking up to a shut door leaves it shut until you use it.
+    Object.assign(DW.me, { x: -12, z: -9, yaw: Math.PI, vx: 0, vz: 0 });
+    DW.input.keys.add('KeyW'); frames(60); DW.input.keys.clear();
+    siege.shut = DW.me.z;
+    DW.input.pressed.add('use'); frames(1);
+    DW.input.keys.add('KeyW'); frames(60); DW.input.keys.clear();
     siege.out = DW.me.z;
     DW.horde.clear(); Object.assign(DW.me, { z: -11, yaw: 0, infectedUntil: null, health: DW.me.most });
     DW.input.pressed.add('community'); DW.step(1 / 60);
@@ -234,7 +238,7 @@ try {
   assert.ok(siege.near >= 2, 'the dead gather at the door ' + JSON.stringify(siege));
   assert.match(siege.status, /Doors secured/);
   assert.deepEqual(siege.squad.map((p) => [p.order, p.inBase]), [['base', true], ['base', true]], JSON.stringify(siege.squad));
-  assert.ok(siege.bitten && siege.out > -7, JSON.stringify(siege));
+  assert.ok(siege.bitten && siege.shut < -7.5 && siege.out > -7, JSON.stringify(siege));
   await campaign.locator('#resume').click();
   const orders = await campaign.evaluate(() => {
     const frames = (count, hold) => { for (let i = 0; i < count; i++) { if (hold) { Object.assign(DW.me, hold, { vx: 0, vz: 0 }); DW.horde.clear(); } DW.step(1 / 60); } }, out = {};

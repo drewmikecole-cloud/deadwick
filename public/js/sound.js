@@ -1,5 +1,6 @@
 // Every sound is made here on the spot; there are no sound files.
 import { buildScore } from './score.js';
+import { zombieVoice } from './zombie-voice.js';
 let ac = null, out = null, noise = null, muted = false; try { muted = localStorage.getItem('deadwick.muted') === '1'; } catch { /* no storage */ }
 const now = () => ac.currentTime;
 export function wake() {
@@ -35,6 +36,27 @@ function to(pan) { if (!pan || !ac.createStereoPanner) return out; const p = ac.
 function hiss(len, vol, type, f0, f1, { pan = 0, at = 0, q = .8 } = {}) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = now() + at; s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); s.connect(f).connect(g).connect(to(pan)); s.start(t, Math.random()); s.stop(t + len + .02); }
 function tone(type, f0, f1, len, vol, { pan = 0, at = 0, attack = .003, low = 0 } = {}) { const o = ac.createOscillator(), g = ac.createGain(), t = now() + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), t + len); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0008, t + len); let n = o; if (low) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = low; n = o.connect(f); } n.connect(g).connect(to(pan)); o.start(t); o.stop(t + len + .02); }
 function wind() { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), a = ac.createGain(); s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 320; f.Q.value = 1.4; g.gain.value = .05; l.frequency.value = .09; a.gain.value = 170; l.connect(a).connect(f.frequency); s.connect(f).connect(g).connect(out); s.start(); l.start(); }
+const voices = [
+  { pitch: 70, duration: 1.58, syllables: 1.33, seed: 1591 },
+  { pitch: 86, duration: 1.3, syllables: 2.16, seed: 4387 },
+  { pitch: 61, duration: 1.94, syllables: 1.78, seed: 7131 },
+  { pitch: 48, duration: 2.1, syllables: 1.53, seed: 5543 },
+  { pitch: 55, duration: 1.72, syllables: 2.3, seed: 9173 },
+];
+const growls = [];
+function growl(pan, volume, deep, delay = 0) {
+  const index = deep ? 3 + Math.floor(Math.random() * 2) : Math.floor(Math.random() * 3);
+  const source = ac.createBufferSource(), gain = ac.createGain(), output = to(pan);
+  source.buffer = growls[index] ??= zombieVoice(ac, voices[index]);
+  source.playbackRate.value = .92 + Math.random() * .17;
+  gain.gain.value = Math.max(0, volume) * .72;
+  source.connect(gain).connect(output);
+  source.onended = () => {
+    source.disconnect(); gain.disconnect();
+    if (output !== out) output.disconnect();
+  };
+  source.start(now() + delay);
+}
 const sounds = {
   splash() { hiss(.55, .38, 'lowpass', 2500, 300); hiss(.24, .15, 'bandpass', 1100, 450, { at: .13 }); },
   train() { hiss(2.7, .16, 'lowpass', 450, 175); for (let i = 0; i < 7; i++) hiss(.12, .14, 'bandpass', 920, 370, { at: i * .27 }); },
@@ -60,14 +82,14 @@ const sounds = {
   hit(pan) { hiss(.09, .4, 'lowpass', 1500, 250, { pan }); tone('sine', 170, 70, .08, .25, { pan }); },
   glass() { hiss(.24, .42, 'highpass', 4900, 2300); hiss(.17, .23, 'bandpass', 3100, 1900, { at: .08 }); },
   head(pan) { hiss(.16, .6, 'lowpass', 2600, 200, { pan }); tone('sine', 320, 60, .12, .4, { pan }); },
-  moan(pan, vol, deep) { const f = (deep ? 48 : 82) + Math.random() * 26, len = .9 + Math.random() * .9; for (const [k, v] of [[1, .3], [1.51, .13]]) { const o = ac.createOscillator(), g = ac.createGain(), b = ac.createBiquadFilter(), t = now(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * k, t); o.frequency.linearRampToValueAtTime(f * k * (1.15 + Math.random() * .3), t + len * .4); o.frequency.linearRampToValueAtTime(f * k * .75, t + len); b.type = 'bandpass'; b.Q.value = 3; b.frequency.setValueAtTime(330, t); b.frequency.linearRampToValueAtTime(640, t + len * .4); b.frequency.linearRampToValueAtTime(260, t + len); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * vol * 2.6, t + .18); g.gain.linearRampToValueAtTime(.0001, t + len); o.connect(b).connect(g).connect(to(pan)); o.start(t); o.stop(t + len); } hiss(len * .8, .05 * vol, 'bandpass', 700, 400, { pan }); },
+  moan(pan, vol, deep) { growl(pan, vol, deep); },
   hurt() { hiss(.2, .6, 'lowpass', 900, 120); tone('sawtooth', 150, 80, .22, .28, { low: 700 }); },
   step() { hiss(.07, .09, 'lowpass', 500 + Math.random() * 300, 160); },
   buy() { tone('square', 660, 660, .08, .12, { low: 2500 }); tone('square', 990, 990, .16, .12, { at: .08, low: 2500 }); },
   no() { tone('square', 160, 120, .18, .18, { low: 900 }); },
   take() { tone('sine', 520, 1040, .2, .25); },
   alarm() { for (const at of [0, .55, 1.1]) { tone('sawtooth', 330, 520, .42, .2, { at, attack: .05, low: 1300 }); tone('sawtooth', 332, 524, .42, .12, { at, attack: .05, low: 1300 }); } },
-  herd(pan) { for (let i = 0; i < 5; i++) { const f = 58 + i * 11 + Math.random() * 14, at = i * .22 + Math.random() * .2; tone('sawtooth', f, f * .82, 1.5, .1, { at, attack: .35, low: 480, pan }); } hiss(2.2, .07, 'lowpass', 420, 180, { pan }); },
+  herd(pan) { for (let i = 0; i < 5; i++) growl(pan + (i % 2 ? -.16 : .13), .33, i % 3 === 0, i * .19 + Math.random() * .15); },
   wave() { for (const [f, a] of [[98, 0], [147, .02], [233, .05]]) tone('sawtooth', f, f * .97, 2.6, .16, { at: a, attack: .12, low: 700 }); tone('sine', 55, 48, 2.8, .5, { attack: .05 }); },
   over() { for (const [f, a] of [[220, 0], [196, .45], [147, .95]]) tone('sawtooth', f, f * .96, 1.5, .18, { at: a, attack: .06, low: 800 }); },
   heart() { tone('sine', 62, 40, .13, .5); tone('sine', 55, 36, .15, .4, { at: .2 }); },

@@ -20,7 +20,7 @@ const grid = (v) => Math.floor(v) + .5;
 /** How far from the middle of the base you may build. */
 export const buildRadius = (base) => Math.max(base.w, base.d) / 2 + BUILD.margin;
 export const snap = ({ x, z }) => ({ x: grid(x), z: grid(z) });
-/** The solid parts of a piece. turn 0 runs east to west, turn 1 north to south. A door is solid only to the dead. */
+/** The solid parts of a piece. turn 0 runs east to west, turn 1 north to south. */
 export function boxesOf({ type, x, z, turn }) {
   if (PIECES[type].kind !== 'wall') return [];
   const long = 1 + BUILD.thick / 2, thin = BUILD.thick / 2, a = turn % 2 ? { x0: x - thin, x1: x + thin, z0: z - long, z1: z + long } : { x0: x - long, x1: x + long, z0: z - thin, z1: z + thin };

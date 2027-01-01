@@ -15,7 +15,10 @@ try {
   assert.match(await p.locator('#destination').textContent(), /Fix the radio/);
   const kept = await p.evaluate(() => { const z = DW.spawnAt('walker', 0, 125, 9999); let inside = false; for (let i = 0; i < 60 * 25; i++) { Object.assign(DW.me, { x: 6, z: 152, vx: 0, vz: 0, health: DW.me.most, infectedUntil: null }); DW.step(1 / 60); inside ||= z.health > 0 && Math.abs(z.x - 6) < 31 && Math.abs(z.z - 150) < 8; } const near = Math.hypot(z.x - 6, z.z - 141); DW.horde.clear(); return { inside, near }; });
   assert.ok(!kept.inside, 'the doors keep the dead out'); await at(-2, 156, -.9); await shot('saloon');
-  // 2. on foot: down the ramp and in through the boarding door
+  // 2. open the boarding door by hand, then walk in from the ramp
+  assert.match(await at(6, 140, Math.PI), /Open door/);
+  await at(6, 140, Math.PI, 'use');
+  assert.match(await at(6, 140, Math.PI), /Close door/);
   const walked = await p.evaluate(async () => { const { Field } = await import('./js/rules.js'), field = new Field(DW.solids), way = { x: 0, z: 0 }; field.aim(6, 150); Object.assign(DW.me, { x: 0, z: 98, yaw: Math.PI }); let i = 0; for (; i < 60 * 40 && Math.hypot(DW.me.x - 6, DW.me.z - 150) > 2; i++) { field.way(DW.me.x, DW.me.z, way); DW.horde.clear(); Object.assign(DW.me, { yaw: Math.atan2(-way.x, -way.z), health: DW.me.most, infectedUntil: null }); DW.input.keys?.add?.('KeyW'); const old = DW.input.read; DW.input.read = function (...a) { const w = old.apply(this, a); w.x = 0; w.y = -1; return w; }; DW.step(1 / 60); DW.input.read = old; } return { seconds: i / 60, x: DW.me.x, z: DW.me.z }; });
   assert.ok(Math.hypot(walked.x - 6, walked.z - 150) <= 2, JSON.stringify(walked));
   // a hut in the saloon, and all of it still there after a reload

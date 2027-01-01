@@ -50,7 +50,7 @@ cam.rotation.order = 'YXZ';
 const town = buildTown(scene, { low: touch }), roundSolids = townSolids(), roundField = new Field(roundSolids);
 let solids = roundSolids, field = roundField, campaignTerrain = null;
 let homeField = null; // the way to your base, for people sent back to it
-let barred = solids, doors = []; // barred: what stops everyone but your community; doors: what you see of it
+let barred = solids, doors = [];
 const horde = new Zombies(scene, touch ? 46 : 76, touch), arms = new Arms(), input = new Input($('view'));
 const torch = new T.SpotLight('#fff0cf', 22, 42, .56, .75, .85); scene.add(torch, torch.target); const burst = new T.PointLight('#ffb35a', 0, 15, 1.6); scene.add(burst);
 const save = { get best() { try { return JSON.parse(localStorage.getItem('deadwick.best')) || null; } catch { return null; } }, set best(v) { try { localStorage.setItem('deadwick.best', JSON.stringify(v)); } catch { /* no storage */ } } };
@@ -182,10 +182,13 @@ function layCars() {
 /** Hangs the doors of your base. Call it whenever the base changes. */
 const doorId = (place, door) => place.id + ':' + door.edge;
 const intactDoor = (place, i) => place !== base || (gates[i] ?? 1) > 0;
-const wholeDoors = () => doorways(base).filter((door, i) => intactDoor(base, i) && doorPositions[doorId(base, door)] !== true);
-const doorGoal = (door, nearby = false) => door.manual ?? (!door.held || nearby);
+const doorGoal = (door) => !door.locked && (door.manual ?? !door.held);
+const baseExposed = () => gates.includes(0) || doors.some((door) => door.held && !door.built && doorGoal(door));
+function animateDoors(dt) {
+  for (const door of doors) door.open += (Number(doorGoal(door)) - door.open) * Math.min(1, dt * 9);
+}
 function secureBase() {
-  const expanded = campaignSlot !== null, shut = expanded && base ? wholeDoors() : [];
+  const expanded = campaignSlot !== null;
   const previous = new Map(doors.filter(({ id }) => id).map(({ id, open }) => [id, open]));
   const entrances = expanded ? [...SAFEHOUSES, ...BUILDINGS].flatMap((place) => {
     const locked = place !== base && houseLocked(place);
@@ -195,27 +198,31 @@ function secureBase() {
       return [{ ...door, id, locked, house: place, manual, held, open: locked ? 0 : previous.get(id) ?? Number(manual ?? !held) }];
     });
   }) : [];
-  const closed = entrances.filter(({ locked, manual }) => locked || manual === false);
-  // ---- what you have built stands in everybody's way; doors only in that of others
-  const raw = expanded ? campaignTerrain.solids : roundSolids, own_ = expanded ? builds : [], walls = [...closed, ...own_.filter(({ type }) => type !== 'gate').flatMap(boxesOf)], builtGates = own_.filter(({ type }) => type === 'gate').map((piece) => ({ piece, box: boxesOf(piece)[0] }));
-  buildBoxes = [...walls, ...builtGates.map(({ box }) => box)];
-  if (expanded) { campaignTerrain.open ??= campaignTerrain.field; solids = walls.length ? Object.assign([...raw, ...walls], { half: raw.half }) : raw; campaignTerrain.field = walls.length ? new Field(solids) : campaignTerrain.open; }
+  const raw = expanded ? campaignTerrain.solids : roundSolids, own = expanded ? builds : [];
+  const builtGates = own.filter(({ type }) => type === 'gate').map((piece) => {
+    const id = 'gate:' + piece.id, manual = doorPositions[id];
+    return { ...boxesOf(piece)[0], id, manual, x: piece.x, z: piece.z, held: true, built: piece.id,
+      open: previous.get(id) ?? Number(manual === true) };
+  });
+  const closed = entrances.filter((door) => !doorGoal(door));
+  buildBoxes = [...closed, ...own.filter(({ type }) => type !== 'gate').flatMap(boxesOf), ...builtGates.filter((door) => !doorGoal(door))];
+  if (expanded) {
+    const terrain = buildBoxes.length ? Object.assign([...raw, ...buildBoxes], { half: raw.half }) : raw;
+    solids = terrain;
+    campaignTerrain.field = buildBoxes.length ? new Field(terrain) : campaignTerrain.open;
+  }
   siegeGround = null; siege?.paths.clear();
-  secureBase.ground = Object.assign([...raw, ...closed, ...shut], { half: raw.half }); // what is there without anything you built
-  shut.push(...builtGates.map(({ box }) => box));
-  rawField = buildBoxes.length ? new Field(base ? Object.assign([...raw, ...wholeDoors()], { half: raw.half }) : raw) : null;
+  secureBase.ground = Object.assign([...raw, ...closed], { half: raw.half }); // without player-built defenses
+  rawField = own.length ? new Field(secureBase.ground) : null;
   field = expanded ? campaignTerrain.field : roundField;
   barred = solids;
   homeField = null;
-  if (shut.length || expanded && base) {
-    homeField = campaignTerrain.field.fork();
+  if (expanded && base) {
+    homeField = field.fork();
     const spot = campSpots(base)[0];
     homeField.aim(spot.x, spot.z);
-    barred = Object.assign([...solids, ...shut], { half: solids.half });
-    field = new Field(barred);
   }
-  doors = entrances;
-  doors.push(...builtGates.map(({ piece, box }) => ({ ...box, x: piece.x, z: piece.z, held: true, open: 0, built: piece.id })));
+  doors = [...entrances, ...builtGates];
   factions.setTerrain(barred);
 }
 const spotFor = (member) => { const spots = campSpots(base); return spots[roster.indexOf(member) % spots.length]; };
@@ -236,7 +243,8 @@ function moveSquad(dt) {
     walk(member, goal, dt, following
       ? { solids, field: campaignTerrain.field, stop: SQUAD.stop + followers.indexOf(member) * .45, fast: me.crouched ? 1.45 : 0 }
       : { solids, field: homeField, stop: .25, hurry: !inBase(member) });
-    if (member.stuck > SQUAD.stuckTime) {
+    const route = following ? campaignTerrain.field : homeField;
+    if (member.stuck > SQUAD.stuckTime && route?.dist[route.near(route.cell(member.x, member.z))] >= 0) {
       // wedged somewhere: catch up out of sight
       Object.assign(member, following ? push({ x: me.x + Math.sin(me.yaw) * 3, z: me.z + Math.cos(me.yaw) * 3 }, SQUAD.radius, solids) : goal, { stuck: 0 });
     }
@@ -347,7 +355,7 @@ function fell(z, by, head, at) {
 }
 /** One of the dead gets hold of a companion. */
 function harm(member, z) {
-  if (state !== 'play' || member.health <= 0 || absent(member) || distanceTo(member, z) > 2.6 || inBase(member) !== inBase(z) || walled(member, z)) return;
+  if (state !== 'play' || member.health <= 0 || absent(member) || distanceTo(member, z) > 2.6 || !clear(member.x, member.z, z.x, z.z, barred, .02)) return;
   const child = isChild(member);
   member.health -= z.damage * ALLY.harm * armorOf(member.look) * (member.persona === 'grump' ? .8 : 1) * (inBase(member) ? defenseScale(level) : 1);
   member.calm = 0;
@@ -415,7 +423,7 @@ function seekPrey(z, goal) {
     if (z.trader) { z.alertUntil = time + 3; return z.trader; }
   }
   if (z.quick) z.speed = z.quick;
-  if (campaignSlot !== null && !(z.mull > time)) { z.mull = time + .35; z.prey = preyOf(z, me, present().filter((member) => inBase(member) === side), barred); }
+  if (campaignSlot !== null && !(z.mull > time)) { z.mull = time + .35; z.prey = preyOf(z, me, present().filter((member) => baseExposed() || inBase(member) === side), barred); }
   if (z.prey && z.prey.health > 0 && !absent(z.prey) && roster[active] !== z.prey) { z.alertUntil = time + 3; return z.prey; }
   z.prey = null;
   const caught = z.call && distanceTo(z, me) > 6 && strangers.find((body) => body.npc.id === z.call && around(body)); // still busy with whoever they had cornered
@@ -438,7 +446,7 @@ function seekPrey(z, goal) {
 }
 /** With you behind its doors, the dead gather outside the nearest one. */
 function besieged() {
-  if (!inBase(me)) return me;
+  if (!inBase(me) || baseExposed()) return me;
   const door = nearest(doors.filter((door) => door.held && !door.built && door.manual !== true));
   if (!door) return me; // no door left to stand behind
   return { x: door.x, z: door.z + door.edge * .9 };
@@ -503,8 +511,8 @@ const homeCrowd = () => present().filter(inBase);
 function siegeGoal(z) {
   if (!z.siege || siege?.phase !== 'attack') return null;
   z.speed = z.quick;
-  const all = doorways(base), broken = all.findIndex((_, i) => (gates[i] ?? 1) <= 0);
-  let at = broken >= 0 ? 'in' : 0; if (at !== 'in') all.forEach((door, i) => { if (distanceTo(z, door) < distanceTo(z, all[at]) - 4) at = i; });
+  const all = doorways(base);
+  let at = baseExposed() ? 'in' : 0; if (at !== 'in') all.forEach((door, i) => { if (distanceTo(z, door) < distanceTo(z, all[at]) - 4) at = i; });
   if (!siege.paths.has(at)) {
     const spot = at === 'in' ? campSpots(base)[0] : { x: all[at].x, z: all[at].z + all[at].edge * .9 };
     siegeGround ??= new Field(secureBase.ground); const path = siegeGround.fork(); path.aim(spot.x, spot.z);
@@ -1114,7 +1122,7 @@ function pound(dt) {
     const spike = builds.find((piece) => piece.type === 'spikes' && Math.hypot(piece.x - z.x, piece.z - z.z) < .95);
     if (spike) { z.health -= BUILD.prick * BUILD.every; z.hit = .8; spike.health -= 4; W.set(z.x, .8, z.z); splash(W, 5, '#7a1510', 1.6); if (z.health <= 0) fell(z, roster[active], false, W.clone()); if (spike.health <= 0) fallen = spike; continue; }
     const bound = !z.prey && z.siege && siege?.phase === 'attack' && !(z.alertUntil > time) ? z.goal : null, piece = touching(builds, z, .85), prey = z.prey ?? bound ?? me;
-    if (!piece || !walled(z, prey) || !bound && me.crouched && !z.prey && !(z.alertUntil > time || z.heard?.until > time)) continue;
+    if (!piece || piece.type === 'gate' && doorPositions['gate:' + piece.id] || !walled(z, prey) || !bound && me.crouched && !z.prey && !(z.alertUntil > time || z.heard?.until > time)) continue;
     piece.health -= BUILD.pound * z.size * (z.kind === 'brute' ? 2.4 : 1);
     if (!z.swing) z.swing = 1;
     if (distanceTo(z, me) < 26) play('thud', panTo(z.x, z.z));
@@ -1254,7 +1262,7 @@ function driveStep(dt, w) {
   Object.assign(me, { x: car.x, z: car.z, y: 0, vx: 0, vz: 0, speed: 0, yaw: car.yaw + Math.PI, pitch: 0, bloom: 0, held: w.fire });
   for (const member of riders) Object.assign(member, { x: car.x, z: car.z, moving: false, stuck: 0 });
   me.calm += dt; if (me.calm > 4.5 && me.health < me.most) me.health = Math.min(me.most, me.health + 14 * (me.trait.recovery ?? 1) * dt);
-  for (const door of doors) if (!door.locked) door.open += (Number(doorGoal(door)) - door.open) * Math.min(1, dt * 9);
+  animateDoors(dt);
   graveStep(dt, { x: 0, y: 0 });
   engine(runs(car) ? car.v : null);
   const why = car.health <= 0 ? 'Broken down · ' : car.fuel <= 0 ? 'Out of gas · ' : '', key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
@@ -1986,7 +1994,7 @@ function spawn(kind) {
 function hurt(z, damage = z.damage, bite = true) {
   if (me.upper || stairTravel) return;
   if (driving) { if (!bite && state === 'play') { dent(driving, damage * .6); play('hit', panTo(z.x, z.z)); } return; }
-  if (state !== 'play' || regroup > 0 || bite && (distanceTo(me, z) > 2.6 || inBase(me) !== inBase(z) || walled(me, z))) return;
+  if (state !== 'play' || regroup > 0 || bite && (distanceTo(me, z) > 2.6 || campaignSlot !== null && !clear(me.x, me.z, z.x, z.z, barred, .02))) return;
   if (bite && me.infectedUntil === null) {
     me.infectedUntil = elapsed + INFECTION_SECONDS;
     say('Infected', `${me.name} has two days left`);
@@ -2422,7 +2430,7 @@ function interact(use) {
   } else if (wheels) {
     ({ prompt, action, blocked = false } = wheels);
     if (use && !blocked) { wheels.run(); if (state !== 'play' || driving) return; }
-  } else if (campaign && !load && toMend >= 0) {
+  } else if (campaign && !load && toMend >= 0 && !entrance) {
     const whole = gates[toMend] ?? 1, cost = [SIEGE.repair, { metal: 2 }, { sticks: 4 }].find((one) => affords(one, stock()));
     blocked = !cost; prompt = `${whole ? 'Repair' : 'Rebuild'} the door <b>${Math.ceil(whole * 100)}% · ${Object.entries(cost ?? SIEGE.repair).map(([id, n]) => `${n} ${id}`).join(', ')}</b>`; action = 'Repair';
     if (use && !blocked) mendDoor(toMend);
@@ -2614,7 +2622,7 @@ function player(dt, w) {
   if (carried()) { if (w.did.has('retire') || input.mode === 'pad' && w.did.has('reload')) putDown(); w.fire = false; for (const name of ['reload', 'retire']) w.did.delete(name); }
   if (!building && !carried() && w.did.has('melee')) strike(GUNS[me.gun].melee ? GUNS[me.gun] : BASH);
   if (w.fire && (GUNS[me.gun].auto || !me.held || input.mode === 'touch')) { const ready = me.cool <= 0 && me.reload <= 0; shoot(w); if (ready && me.cool > 0 && remains.length) doubleTap(); } if (!building) me.held = w.fire; if (w.did.has('reload') || !own().clip && me.cool <= -.1) reload(); if (w.did.has('swap')) swap(); [['gun1', 'pistol'], ['gun2', 'shotgun'], ['gun3', RIFLES.filter((id) => me.own[id]).find((id, i, all) => i > all.indexOf(me.gun)) ?? RIFLES.find((id) => me.own[id])], ['gun4', 'crossbow'], ['gun5', MELEE.find((id) => me.own[id])]].forEach(([a, g]) => w.did.has(a) && g && swap(g));
-  for (const door of doors) if (!door.locked) door.open += (Number(doorGoal(door, distanceTo(me, door) < COMMUNITY.doorRange || others().some((member) => member.moving && distanceTo(member, door) < 1.8))) - door.open) * Math.min(1, dt * 9);
+  animateDoors(dt);
   const infirmary = level >= 1 && atBase();
   me.calm += dt;
   if (me.calm > 4.5 && me.health < me.most) me.health = Math.min(me.most, me.health + ((infirmary ? COMMUNITY.infirmaryRecovery : 14) + (warmed(me) ? BUILD.warmth : 0)) * (me.trait.recovery ?? 1) * dt);
