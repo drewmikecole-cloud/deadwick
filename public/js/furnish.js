@@ -160,7 +160,14 @@ export function furnish(site, kit, flight) {
   }
   for (const { x, z, w: wide, along } of doors) {
     const side = along === 'z', y = Math.max(up(side ? roomAt(x - .3, z) : roomAt(x, z - .3)), up(side ? roomAt(x + .3, z) : roomAt(x, z + .3))), head = wide > 2 ? 2.35 : 2.12, room = side ? roomAt(x + .3, z) : roomAt(x, z + .3);
-    kit.box(room?.wall ?? '#888', side ? .14 : wide, y - head, side ? wide : .14, x, (y + head) / 2, z).box('#5b4733', side ? .2 : wide + .12, .09, side ? wide + .12 : .2, x, head - .02, z);
+    const opening = !site.upper && flight?.hole;
+    const header = (color, width, depth, height, center) => {
+      for (const [x0, x1, z0, z1] of slabs(x - width / 2, x + width / 2, z - depth / 2, z + depth / 2, opening)) {
+        kit.box(color, x1 - x0, height, z1 - z0, (x0 + x1) / 2, center, (z0 + z1) / 2);
+      }
+    };
+    header(room?.wall ?? '#888', side ? .14 : wide, side ? wide : .14, y - head, (y + head) / 2);
+    header('#5b4733', side ? .2 : wide + .12, side ? wide + .12 : .2, .09, head - .02);
     for (const s of [-1, 1]) kit.box('#5b4733', side ? .2 : .08, head, side ? .08 : .2, x + (side ? 0 : s * (wide / 2 + .01)), head / 2, z + (side ? s * (wide / 2 + .01) : 0));
   }
   // windows from the inside, where nothing tall stands in front of them

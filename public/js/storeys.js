@@ -1,4 +1,4 @@
-import { layout } from './interiors.js';
+import { canHaveUpperFloor, layout } from './interiors.js';
 import { clear } from './rules.js';
 
 export const STOREY_HEIGHT = 2.75;
@@ -21,36 +21,55 @@ export function upperStorey(site) {
   if (reserve.has(site)) return reserve.get(site);
   reserve.set(site, null);
   const list = plans[site.type], choice = phase(site.id);
-  if (!list || site.h < 5.2 || site.d < 7.7) return null;
+  if (!list || !canHaveUpperFloor(site)) return null;
   const narrow = site.w < 12;
   const order = [0, 1, 2].map((i) => list[(i + choice) % list.length]);
   const columns = narrow ? order.slice(0, 2) : order;
   const upper = {
     ...site, id: site.id + '-upper', h: Math.min(3.15, site.h - STOREY_HEIGHT), upper: true,
     strips: columns.map(([left, right], i) => ({
-      mid: 'hall', s: narrow ? 1.52 : 1.75, open: '',
+      mid: 'hall', s: narrow ? 1.92 : 2.04, open: '',
       d: .8 + (choice + i * 3) % 7 / 18, left: [left], right: [right],
     })),
   };
   const downstairs = layout(site), upstairs = layout(upper);
   const obstacles = [...downstairs.walls, ...downstairs.boxes, ...upstairs.walls, ...upstairs.boxes];
-  const front = site.cz + site.door * (site.d / 2 - 1.1);
-  const length = 3.35;
-  for (let off = 0; off < site.d - length - 2.15; off += .25) {
-    const z = front - site.door * off, end = z - site.door * length, z0 = Math.min(z, end), z1 = Math.max(z, end);
-    if (!clear(site.cx, z + site.door * .15, site.cx, end - site.door * .65, obstacles, .64)) continue;
-    const hole = { x0: site.cx - .61, x1: site.cx + .61, z0, z1 };
-    const flight = { site, upper, hole, lower: { x: site.cx, z: z + site.door * .18 }, landing: { x: site.cx, z: end - site.door * .55 } };
+  const front = site.cz + site.door * (site.d / 2 - 1.4), length = 3.35;
+  const candidates = [];
+  for (const offset of [1.08, -1.08, .88, -.88, 0]) {
+    for (let depth = 0; depth < site.d - length - 2; depth += .25) {
+      const x = site.cx + offset, start = front - site.door * depth, end = start - site.door * length;
+      if (!clear(x, start + site.door * .56, x, end - site.door * .60, obstacles, .62)) continue;
+      // A side flight must leave a straight walkable route along the hall beside it.
+      if (offset && !clear(site.cx - Math.sign(offset) * .37, start, site.cx - Math.sign(offset) * .37, end, downstairs.walls, .39)) continue;
+      const lowEnd = start + (end - start) * .68;
+      const ground = { x0: x - .61, x1: x + .61, z0: Math.min(start, lowEnd), z1: Math.max(start, lowEnd), h: 1.95 };
+      const affected = downstairs.doors.filter((door) => door.along === 'z' &&
+        Math.sign(door.x - site.cx) === Math.sign(offset) && door.z > ground.z0 - .5 && door.z < ground.z1 + .5).length;
+      candidates.push({ x, start, end, offset, depth, ground, affected });
+    }
+  }
+  candidates.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset) || a.affected - b.affected || b.depth - a.depth);
+  for (const { x, start, end, ground } of candidates) {
+    const z0 = Math.min(start, end), z1 = Math.max(start, end);
+    const hole = { x0: x - .61, x1: x + .61, z0, z1 };
+    const flight = {
+      site, upper, hole, x, start, end,
+      lower: { x, z: start + site.door * .56 },
+      landing: { x, z: end - site.door * .56 },
+    };
+    // These local collision lists have building walls, not a town boundary.
+    flight.ground = Object.assign([ground], { half: Infinity });
     const side = site.w / 2 - .16, depth = site.d / 2 - .16;
     const { cx, cz } = site, { x0, x1 } = hole;
     const wall = (x0, x1, z0, z1, h = upper.h) => ({ x0, x1, z0, z1, h });
-    flight.solids = [...upstairs.walls, ...upstairs.boxes,
+    flight.solids = Object.assign([...upstairs.walls, ...upstairs.boxes,
       wall(cx - side - .25, cx - side, cz - depth, cz + depth),
       wall(cx + side, cx + side + .25, cz - depth, cz + depth),
       wall(cx - side, cx + side, cz - depth - .25, cz - depth),
       wall(cx - side, cx + side, cz + depth, cz + depth + .25),
       wall(x0, x1, z0, z1, .95),
-    ];
+    ], { half: Infinity });
     reserve.set(site, flight);
     return flight;
   }

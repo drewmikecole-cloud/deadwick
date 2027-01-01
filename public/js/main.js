@@ -70,7 +70,11 @@ function drop(x, z) { const kind = Math.random() < .5 ? 'ammo' : 'health', g = n
 const me = { x: 3, z: 9, y: 0, vy: 0, yaw: 0, pitch: 0, health: 100, most: 100, calm: 9, gun: 'pistol', own: {}, points: 0, cool: 0, reload: 0, walk: 0, speed: 0, shake: 0, kills: 0, heads: 0, bloom: 0 };
 let stairTravel = null;
 const upperRoom = () => me.upper && upperStorey(BUILDINGS.find(({ id }) => id === me.upper));
-const floorHeight = () => stairTravel ? STOREY_HEIGHT * (stairTravel.up ? stairTravel.progress : 1 - stairTravel.progress) : me.upper ? STOREY_HEIGHT : 0;
+const floorHeight = () => {
+  if (!stairTravel) return me.upper ? STOREY_HEIGHT : 0;
+  const { start, end } = stairTravel.flight;
+  return STOREY_HEIGHT * Math.max(0, Math.min(1, (me.z - start) / (end - start)));
+};
 const roomAt = (site, point) => layout(site).rooms.find(({ x0, x1, z0, z1 }) => point.x > x0 && point.x < x1 && point.z > z0 && point.z < z1);
 let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, pause = 0, time = 0, aimed = 0, last = 0, beat = 0, stepAt = 0, shown = {}, gained = 0, gainT = 0;
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
@@ -1333,7 +1337,7 @@ function accessJob(facing) {
         found.add('key:' + id); say('Found a house key', house.name); play('take');
       } };
     }
-    if (nearby(window) && (locked || broken)) {
+    if (nearby(window) && (broken || locked && !insideBuilding(house, me))) {
       if (!broken) return { prompt: 'Break window', action: 'Break', run() {
         found.add('broken:' + id); noise('window'); say('Window broken', 'Interact again to climb through'); play('glass');
       } };
@@ -1468,7 +1472,14 @@ function restore(data) {
     for (const [gun, ammo] of Object.entries(member.own)) if (ammo.spare === null) ammo.spare = GUNS[gun].spare; // from when the pistol never ran out
   }
   Object.assign(me, roster[active], data.player);
-  if (me.upper && !BUILDINGS.some((site) => site.id === me.upper && insideBuilding(site, me) && upperStorey(site))) me.upper = null;
+  if (me.upper) {
+    const flight = upperRoom();
+    if (!flight || !insideBuilding(flight.site, me)) me.upper = null;
+    else {
+      const safe = push({ x: me.x, z: me.z }, .38, flight.solids);
+      if (distanceTo(me, safe) > .05) Object.assign(me, flight.landing);
+    }
+  }
   arms.show(me.gun);
   roster.forEach((member, i) => { // saves from before people had a place of their own
     if (member.order) return;
@@ -2309,9 +2320,12 @@ function search(spot) {
 }
 
 let saved = null; // somebody you rescued, standing in front of you
-function takeStairs(flight, up) {
-  stairTravel = { flight, up, progress: 0, from: { x: me.x, z: me.z }, to: up ? flight.landing : flight.lower };
+function takeStairs(flight, up, assist = true) {
+  stairTravel = { flight, up, assist, progress: 0, from: { x: me.x, z: me.z }, to: up ? flight.landing : flight.lower };
   Object.assign(me, { vx: 0, vz: 0, vy: 0, y: 0, speed: 0 });
+  set('ask', '');
+  $('ask').className = '';
+  document.querySelector('[data-do=use]').hidden = true;
   play('step');
 }
 function upstairsInteraction(flight, use) {
@@ -2590,10 +2604,19 @@ function interact(use) {
 
 function player(dt, w) {
   if (stairTravel) {
-    const { flight, up, from, to } = stairTravel;
-    const t = stairTravel.progress = Math.min(1, stairTravel.progress + dt / .95);
+    const { flight, up, from, to, assist } = stairTravel;
+    me.yaw -= w.look.x;
+    me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - w.look.y));
+    const movement = w.y * Math.cos(me.yaw) - w.x * Math.sin(me.yaw);
+    const direction = Math.sign(to.z - from.z);
+    const advance = assist ? dt / .95 : movement * direction * dt * (me.crouched ? 1.45 : 2.95) / Math.abs(to.z - from.z);
+    const t = stairTravel.progress = Math.max(0, Math.min(1, stairTravel.progress + advance));
+    if (!assist && t === 0 && advance < 0) { stairTravel = null; return; }
     me.x = from.x + (to.x - from.x) * t;
     me.z = from.z + (to.z - from.z) * t;
+    me.speed = Math.abs(advance) * Math.abs(to.z - from.z) / dt;
+    me.walk += me.speed * dt * 1.75;
+    if (me.walk - stepAt > 2.4) { stepAt = me.walk; play('step'); }
     if (t === 1) {
       me.upper = up ? flight.site.id : null;
       stairTravel = null;
@@ -2609,9 +2632,20 @@ function player(dt, w) {
   const sprint = !me.crouched && !w.aim && w.run && w.y < -.4 && !w.fire;
   const slow = 1 - .55 * aimed; me.yaw -= w.look.x * slow; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - w.look.y * slow)); const s = Math.sin(me.yaw), c = Math.cos(me.yaw), top = (me.crouched ? 1.65 : w.aim ? 2.4 : sprint ? 6.3 : 4.1) * (me.trait.speed ?? 1) * (carried() ? GRAVE.slow : 1), vx = (w.x * c + w.y * s) * top, vz = (-w.x * s + w.y * c) * top, k = Math.min(1, dt * 11); me.vx = (me.vx || 0) + (vx - (me.vx || 0)) * k; me.vz = (me.vz || 0) + (vz - (me.vz || 0)) * k;
   const bx = me.x, bz = me.z, flight = upperRoom();
+  const stairs = !carried() && !building && campaignSlot !== null &&
+    (flight || upperStorey(BUILDINGS.find((site) => insideBuilding(site, me))));
+  if (stairs && me.y < .15 && Math.abs(me.x - stairs.x) < .46) {
+    const entry = flight ? stairs.landing : stairs.lower, toward = (flight ? 1 : -1) * stairs.site.door;
+    const along = (me.z - entry.z) * toward;
+    if (along >= -.31 && along <= .40 && me.vz * toward > .18) {
+      takeStairs(stairs, !flight, false);
+      return;
+    }
+  }
   me.x += me.vx * dt; me.z += me.vz * dt;
   if (!flight) for (const z of horde.list) if (z.health > 0 && z.rise >= 1) { const dx = me.x - z.x, dz = me.z - z.z, d = Math.hypot(dx, dz), r = .38 + .3 * z.size; if (d < r && d > .001) { me.x += dx / d * (r - d); me.z += dz / d * (r - d); } }
   push(me, .38, flight ? flight.solids : solids);
+  if (!flight && stairs) push(me, .38, stairs.ground);
   if (flight && !insideBuilding(flight.site, me)) Object.assign(me, { x: bx, z: bz, vx: 0, vz: 0 });
   me.speed = Math.hypot(me.x - bx, me.z - bz) / dt; me.walk += me.speed * dt * 1.75;
   if (!me.crouched && w.did.has('jump') && me.y === 0) me.vy = 4.6; me.y += me.vy * dt; me.vy -= 14 * dt; if (me.y <= 0) { me.y = 0; me.vy = 0; } if (me.y === 0 && me.walk - stepAt > 2.4) { stepAt = me.walk; if (!me.crouched) { play('step'); noise(sprint && me.speed > 4.8 ? 'run' : 'walk'); } }

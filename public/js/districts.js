@@ -56,13 +56,14 @@ function buildInterior(site, kit, flight) {
 function buildStorey(flight, kit) {
   const { site, upper, hole } = flight;
   const { cx, cz, w, d, door } = site;
+  const stairX = flight.x;
   for (const [x0, x1, z0, z1] of slabs(cx - w / 2 + .16, cx + w / 2 - .16, cz - d / 2 + .16, cz + d / 2 - .16, hole)) {
     kit.box('#776956', x1 - x0, .13, z1 - z0, (x0 + x1) / 2, STOREY_HEIGHT - .067, (z0 + z1) / 2, { pat: 1 });
   }
   const run = hole.z1 - hole.z0, low = door > 0 ? hole.z1 : hole.z0;
   for (let i = 0; i < 15; i++) {
     const rise = (i + 1) * STOREY_HEIGHT / 15;
-    kit.box(i % 2 ? '#917554' : '#8b7150', 1.19, .19, run / 15 + .008, cx, rise - .095, low - door * (i + .5) * run / 15, { pat: 1 });
+    kit.box(i % 2 ? '#917554' : '#8b7150', 1.19, .18, run / 15 + .008, stairX, rise - .09, low - door * (i + .5) * run / 15, { pat: 1 });
   }
   for (const x of [hole.x0, hole.x1]) {
     for (let i = 0; i <= 5; i++) {
@@ -72,7 +73,7 @@ function buildStorey(flight, kit) {
     kit.box('#795a3f', .08, .09, Math.hypot(run, STOREY_HEIGHT), x, STOREY_HEIGHT / 2 + .8, low - door * run / 2, { rx: door * Math.atan2(STOREY_HEIGHT, run) });
     kit.box('#795a3f', .08, .09, run, x, STOREY_HEIGHT + .9, low - door * run / 2);
   }
-  kit.box('#795a3f', 1.22, .11, .075, cx, STOREY_HEIGHT + .9, low);
+  kit.box('#795a3f', 1.22, .11, .075, stairX, STOREY_HEIGHT + .9, low);
   kit.at(0, STOREY_HEIGHT, 0, 0, (floor) => furnish(upper, floor, flight));
 }
 

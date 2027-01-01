@@ -21,6 +21,12 @@ try {
     if (key) DW.input.pressed.add(key);
     for (let i = 0; i < count; i++) DW.step(1 / 60);
   }, [key, count]);
+  const walk = async (count) => {
+    await page.keyboard.down('w');
+    await frames(null, count);
+    await page.keyboard.up('w');
+    await frames(null, 12);
+  };
   const shot = async (name) => {
     if (!process.env.DW_SHOTS) return;
     await page.evaluate(() => { document.getElementById('say').style.visibility = 'hidden'; DW.draw(); });
@@ -34,15 +40,25 @@ try {
     const { x, z } = doorways(site).find(({ edge }) => edge === 1);
     Object.assign(DW.me, { x, z: z + 1.4, yaw: 0 });
     for (let i = 0; i < 3; i++) { DW.me.cool = 0; DW.input.pressed.add('melee'); DW.step(1 / 60); }
-    const { lower, landing } = upperStorey(site);
+    const { lower, landing, x: stairX } = upperStorey(site);
     Object.assign(DW.me, lower, { yaw: 0, pitch: -.08, vx: 0, vz: 0 });
-    return { lower, landing };
+    return { lower, landing, stairX, hallX: site.cx - .32 };
   });
   await frames(null);
   assert.match(await page.locator('#ask').textContent(), /Go upstairs/);
   assert.match(await page.locator('#room-status').textContent(), /Floor 1/);
   await shot('stairs');
-  await frames('use', 65);
+  await page.evaluate(({ lower, hallX }) => Object.assign(DW.me, { x: hallX, z: lower.z, yaw: 0, vx: 0, vz: 0 }), flight);
+  await walk(58);
+  assert.ok(await page.evaluate(({ lower, stairX }) => !DW.me.upper && DW.me.z < lower.z - 2.8 && DW.me.x < stairX - .7, flight), 'the hallway alongside the stairs stays usable');
+  await page.evaluate(({ lower }) => Object.assign(DW.me, lower, { yaw: 0, vx: 0, vz: 0 }), flight);
+  await page.keyboard.down('w');
+  await frames(null, 44);
+  assert.ok(await page.evaluate(() => DW.cam.position.y > 2.3 && DW.cam.position.y < 4), 'camera climbs with the steps');
+  await shot('climbing');
+  await frames(null, 61);
+  await page.keyboard.up('w');
+  await frames(null, 12);
   assert.ok(await page.evaluate(() => DW.me.upper === 'old-home-0' && DW.cam.position.y > 4));
   assert.match(await page.locator('#building-status').textContent(), /Alder Cottage.*Floor 2/);
   await start('Continue Talk Test');
@@ -76,8 +92,17 @@ try {
   await page.evaluate(({ landing }) => Object.assign(DW.me, landing, { yaw: Math.PI, vx: 0, vz: 0 }), flight);
   await frames(null);
   assert.match(await page.locator('#ask').textContent(), /Go downstairs/);
-  await frames('use', 65);
+  await walk(105);
   assert.equal(await page.evaluate(() => DW.me.upper), null);
+  await page.evaluate(async () => {
+    const { BUILDINGS } = await import('./js/plan.js');
+    const { upperStorey } = await import('./js/storeys.js');
+    const site = BUILDINGS.find(({ id }) => id === 'reed-office');
+    Object.assign(DW.me, upperStorey(site).lower, { yaw: site.door > 0 ? 0 : Math.PI, vx: 0, vz: 0 });
+    DW.horde.clear();
+  });
+  await walk(105);
+  assert.ok(await page.evaluate(() => DW.me.x > 150 && DW.me.upper === 'reed-office'), 'a distant second floor keeps its world coordinates');
   assert.deepEqual(errors, []);
   console.log('Storeys test passed');
 } finally {

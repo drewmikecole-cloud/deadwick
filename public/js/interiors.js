@@ -72,6 +72,9 @@ const THICK = .14, DOOR = 1.5, LANE = 1.35, onGrid = (z) => Math.floor(z) + .5, 
 const sized = ({ w, d, h }, across) => ({ sx: across ? w : d, sz: across ? d : w, h }), boxOf = ({ x, z, sx, sz, h }) => ({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, h });
 const over = (p, q, gap = 0) => p.x0 < q.x1 + gap && p.x1 > q.x0 - gap && p.z0 < q.z1 + gap && p.z1 > q.z0 - gap;
 /** A building from the inside: { rooms, walls, doors, pieces, boxes } and the places that have to stay free: { bench, locker, spots, racks }. Walls and boxes are solid. */
+export const canHaveUpperFloor = ({ type, h, d }) => h >= 5.2 && d >= 7.7 &&
+  ['Home', 'Mansion', 'Apartment', 'Hotel', 'Motel', 'Hospital', 'School', 'Mall', 'Office'].includes(type);
+
 export function layout(place) {
   if (made.has(place.id)) return made.get(place.id);
   const { cx, cz, w, d, h, door, type, id } = place, strips = place.strips ?? FLOORS[id], high = Math.min(2.7, h - .4), west = cx - w / 2 + .16, east = cx + w / 2 - .16, front = cz + door * (d / 2 - .16), length = d - .32, total = strips.reduce((sum, one) => sum + one.d, 0);
@@ -79,7 +82,9 @@ export function layout(place) {
   if (['Home', 'Mansion'].includes(type)) keep.push({ x0: west, x1: west + 1.7, z0: cz - (door > 0 ? d / 2 : -d / 2 + 1.7), z1: cz - (door > 0 ? d / 2 - 1.7 : -d / 2) }); // the corner with the gun safe
   if (place.table) keep.push({ x0: place.table.x - 1, x1: place.table.x + 1, z0: place.table.z - .7, z1: place.table.z + 1.3 });
   let at = 0;
-  const zones = strips.map((one, i) => {
+  const sidePassage = !place.upper && canHaveUpperFloor(place);
+  const zones = strips.map((strip, i) => {
+    const one = sidePassage ? { ...strip, s: Math.max(strip.s, 1.89) } : strip;
     const a = front - door * length * at / total, b = front - door * length * (at += one.d) / total;
     return { ...one, i, x0: 'LF'.includes(one.open || '-') ? west : cx - one.s, x1: 'RF'.includes(one.open || '-') ? east : cx + one.s, z0: Math.min(a, b), z1: Math.max(a, b), back: b };
   });
@@ -99,7 +104,7 @@ export function layout(place) {
     rooms.push({ kind: zone.mid, ...ROOMS[zone.mid], id: `${id}-${i}m`, side: 0, x0: zone.x0, x1: zone.x1, z0, z1, doorX: cx, doorZ: (z0 + z1) / 2 });
     const next = zones[i + 1]; if (!next) continue;
     // the wall to the next strip, with an opening in the middle; a passage that simply goes on has none
-    const same = next.mid === zone.mid, half = same ? Math.min(cx - Math.max(zone.x0, next.x0), Math.min(zone.x1, next.x1) - cx) : Math.min(ROOMS[zone.mid].tall || ROOMS[next.mid].tall || w >= 25 ? 1.8 : 1.15, zone.s === 1.3 && !zone.open || next.s === 1.3 && !next.open ? 1.15 : 9), z = zone.back;
+    const same = next.mid === zone.mid, half = same ? Math.min(cx - Math.max(zone.x0, next.x0), Math.min(zone.x1, next.x1) - cx) : Math.min(sidePassage ? 1.82 : ROOMS[zone.mid].tall || ROOMS[next.mid].tall || w >= 25 ? 1.8 : 1.15, zone.s === 1.3 && !zone.open || next.s === 1.3 && !next.open ? 1.15 : 9), z = zone.back;
     wall(west, cx - half, z - THICK / 2, z + THICK / 2); wall(cx + half, east, z - THICK / 2, z + THICK / 2);
     if (!same) doors.push({ x: cx, z, w: half * 2, along: 'x' });
   }
@@ -207,14 +212,16 @@ function freeSpots(home) {
   const empty = (x, z, hx, hz) => { const box = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz }; return !solid.some((one) => over(box, one)) && x - hx > west - .02 && x + hx < east + .02 && z - hz > home.cz - home.d / 2 + .14 && z + hz < home.cz + home.d / 2 - .14; };
   const score = (cell) => (mid(cell) ? 4 : 0) + Math.min(4, Math.abs(cell.x - cx)) * 1.5 - (offDoor(cell, 1.7) ? 0 : 6);
   const bench = table ?? cells.filter(({ x, z }) => empty(x, z, .85, .45)).sort((a, b) => score(b) - score(a))[0];
-  const wallSpot = (avoid) => { let locker = null, most = -99;
+  const wallSpot = (avoid, halfWidth = .76, separation = 2, doorClearance = .95) => { let locker = null, most = -99;
   for (const cell of cells) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // its back to a wall, its front to the room
     const room = rooms.find((one) => within(cell, one)); if (!room) continue;
     const x = nx ? (nx > 0 ? room.x0 : room.x1) + nx * .38 : cell.x, z = nz ? (nz > 0 ? room.z0 : room.z1) + nz * .38 : cell.z, away = Math.hypot(cell.x - x, cell.z - z), lane = nz && Math.abs(x - cx) < 2.4;
-    if (away > 1.6 || away < .6 || !empty(x, z, nx ? .29 : .76, nx ? .76 : .29) || lane || doors.some((one) => Math.hypot(one.x - x, one.z - z) < one.w / 2 + .95) || avoid.some((one) => Math.hypot(x - one.x, z - one.z) < 2)) continue;
+    if (away > 1.6 || away < .6 || !empty(x, z, nx ? .29 : halfWidth, nx ? halfWidth : .29) || lane || doors.some((one) => Math.hypot(one.x - x, one.z - z) < one.w / 2 + doorClearance) || avoid.some((one) => Math.hypot(x - one.x, z - one.z) < separation)) continue;
     const worth = (room.side ? 0 : 5) - Math.hypot(x - bench.x, z - bench.z) * .3; if (worth > most) { most = worth; locker = { x, z, yaw: Math.atan2(nx, nz) }; }
   } return locker; };
-  const locker = wallSpot([bench]), radio = wallSpot([bench, table ? { x: cx, z: home.cz - home.door * (home.d / 2 - .5) } : locker]); // the locker of a shelter has a place of its own
+  const locker = wallSpot([bench]);
+  const radioAvoid = [bench, table ? { x: cx, z: home.cz - home.door * (home.d / 2 - .5) } : locker];
+  const radio = wallSpot(radioAvoid, .44) ?? wallSpot(radioAvoid, .4, 1.55, .56);
   const halls = cells.filter((cell) => mid(cell) && Math.hypot(cell.x - bench.x, cell.z - bench.z) > 1.3), open = (a, b) => clear(a.x, a.z, b.x, b.z, solid, .36);
   let spots = [];
   for (const heart of halls.sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx) || Math.abs(a.z - home.cz) - Math.abs(b.z - home.cz)).slice(0, 14)) {
