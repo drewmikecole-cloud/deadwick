@@ -149,10 +149,13 @@ try {
     };
     const use = () => { DW.input.pressed.add('use'); DW.step(1 / 60); };
     const home = BUILDINGS.find((site) => site.id === 'old-home-0'), rug = houseKeyPlace(home, 'rug');
-    const blockedHouse = DW.solids.some((wall) => wall.house?.id === home.id);
+    const frontDoor = (wall) => wall.house?.id === home.id && wall.edge === home.door;
+    const blockedHouse = DW.solids.some(frontDoor);
     const rugPrompt = at(rug); use();
     const housePrompt = at(rug); use();
-    const openedHouse = !DW.solids.some((wall) => wall.house?.id === home.id);
+    const unlockedButClosed = DW.solids.some((wall) => frontDoor(wall) && !wall.locked);
+    use();
+    const openedHouse = !DW.solids.some(frontDoor) && DW.solids.some((wall) => wall.house?.id === home.id && wall.edge !== home.door);
     const next = BUILDINGS.find((site) => site.id === 'old-home-1'), window = entryWindow(next);
     const windowPrompt = at(window.outside, window); use();
     const climbPrompt = at(window.outside, window); use();
@@ -163,9 +166,9 @@ try {
     const carPrompt = at(driver, car); use();
     const openedCar = DW.arsenal().found.includes('unlocked:car:1');
     at(saved);
-    return { blockedHouse, rugPrompt, housePrompt, openedHouse, windowPrompt, climbPrompt, inside, lockedCar, keyPrompt, carPrompt, openedCar };
+    return { blockedHouse, rugPrompt, housePrompt, unlockedButClosed, openedHouse, windowPrompt, climbPrompt, inside, lockedCar, keyPrompt, carPrompt, openedCar };
   });
-  assert.ok(access.blockedHouse && access.openedHouse && access.inside && access.openedCar, JSON.stringify(access));
+  assert.ok(access.blockedHouse && access.unlockedButClosed && access.openedHouse && access.inside && access.openedCar, JSON.stringify(access));
   assert.match(access.rugPrompt, /Search the doormat/);
   assert.match(access.housePrompt, /Unlock Alder Cottage/);
   assert.match(access.windowPrompt, /Break window/);
@@ -205,6 +208,10 @@ try {
     siege.blocked = document.getElementById('ask').textContent;
     DW.horde.clear(); intruder.health = 0;
     DW.mates().forEach((mate, i) => Object.assign(mate, { x: -13 + i * 2, z: -13 })); // nobody left outside to fight them
+    Object.assign(DW.me, { x: -12, z: -5.5, yaw: 0, vx: 0, vz: 0 });
+    DW.input.keys.add('KeyW'); frames(60); DW.input.keys.clear();
+    siege.beforeClaim = { z: DW.me.z, prompt: document.getElementById('ask').textContent };
+    Object.assign(DW.me, { x: -12, z: -11, vx: 0, vz: 0 });
     DW.spawnAt('runner', -12, 0, 9999); DW.spawnAt('walker', -10, -5, 9999); DW.spawnAt('brute', -19, -12, 9999);
     DW.input.pressed.add('use'); frames(1);
     let entered = 0;
@@ -233,6 +240,8 @@ try {
   await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   const siege = await campaign.evaluate(() => window.siege);
   assert.match(siege.table, /Use Crafting Table/);
+  assert.ok(siege.beforeClaim.z > -7.5, JSON.stringify(siege.beforeClaim));
+  assert.match(siege.beforeClaim.prompt, /Open door/);
   assert.match(siege.blocked, /Clear the infected.*rooms cleared/);
   assert.deepEqual([siege.entered, siege.hurt, siege.infected], [0, 0, null], JSON.stringify(siege));
   assert.ok(siege.near >= 2, 'the dead gather at the door ' + JSON.stringify(siege));

@@ -117,7 +117,7 @@
   const refetch = async () => {
     try { sessionStorage.setItem(key, Date.now()); } catch { /* no storage */ }
     $('boot-title').textContent = 'Updating'; $('boot-text').textContent = 'Getting the newest version…'; $('boot-again').hidden = true;
-    const files = new Set([location.href.split('#')[0], ...performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.startsWith(location.origin) && /\.(js|css|json|bin)$/.test(name))]);
+    const files = new Set([location.href.split('#')[0], ...performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.startsWith(location.origin) && /\.(js|css|json|bin)$/.test(new URL(name).pathname))]);
     await Promise.race([Promise.allSettled([...files].map((file) => fetch(file, { cache: 'reload' }).then((answer) => answer.arrayBuffer()))), new Promise((go) => setTimeout(go, 20000))]);
     location.reload();
   };
@@ -138,5 +138,5 @@
   }, 100);
 })();
 </script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=manual-doors"></script>
 </body></html>

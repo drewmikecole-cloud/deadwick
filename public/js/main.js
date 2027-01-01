@@ -186,7 +186,7 @@ function layCars() {
 /** Hangs the doors of your base. Call it whenever the base changes. */
 const doorId = (place, door) => place.id + ':' + door.edge;
 const intactDoor = (place, i) => place !== base || (gates[i] ?? 1) > 0;
-const doorGoal = (door) => !door.locked && (door.manual ?? !door.held);
+const doorGoal = (door) => !door.locked && door.manual === true;
 const baseExposed = () => gates.includes(0) || doors.some((door) => door.held && !door.built && doorGoal(door));
 function animateDoors(dt) {
   for (const door of doors) door.open += (Number(doorGoal(door)) - door.open) * Math.min(1, dt * 9);
@@ -199,7 +199,7 @@ function secureBase() {
     return doorways(place).flatMap((door, i) => {
       if (!intactDoor(place, i)) return [];
       const id = doorId(place, door), manual = doorPositions[id], held = place === base;
-      return [{ ...door, id, locked, house: place, manual, held, open: locked ? 0 : previous.get(id) ?? Number(manual ?? !held) }];
+      return [{ ...door, id, locked, house: place, manual, held, open: locked ? 0 : previous.get(id) ?? Number(manual === true) }];
     });
   }) : [];
   const raw = expanded ? campaignTerrain.solids : roundSolids, own = expanded ? builds : [];
@@ -2125,7 +2125,7 @@ function forceDoor() {
   const id = accessId('house', door.house.id), hits = (forcedDoors[id] ?? 0) + 1;
   noise('door'); play(hits >= 3 ? 'break' : 'thud'); arms.swing(); me.cool = BASH.every;
   if (hits >= 3) {
-    delete forcedDoors[id]; found.add('unlocked:' + id); secureBase();
+    delete forcedDoors[id]; found.add('unlocked:' + id); doorPositions[door.id] = true; secureBase();
     say('Door forced open', door.house.name);
   } else { forcedDoors[id] = hits; say('Door latch damaged', `${hits}/3 hits`); }
   checkpoint();
