@@ -32,6 +32,7 @@ import { BAGS, STORE, bagFrom, capacity, countIn, nameOf, packRows, packSlots, p
 import { CAR_TYPES, DRIVE, carBoxes, drive, findCar, fromCar, gapTo, runs, toCar } from './cars.js';
 import { carView, lockerView } from './car-view.js';
 import { drawStorage } from './storage-page.js';
+import { itemPictures } from './item-pictures.js';
 import { ALLY, COURAGE, PERSONAS, decide, isChild, line, preyOf, settleNature } from './natures.js';
 import { TALK, isWeapon, newNpc, wake as wakeNpc, witnessHurt, remember, packList, listing, count as npcHas } from './npc.js';
 import { conversation } from './talk.js';
@@ -45,6 +46,7 @@ import { accessId, carLocked, hasKey, houseKeyKind, opened, openedWindow } from 
 const $ = (id) => document.getElementById(id), body = document.body, touch = matchMedia('(pointer: coarse)').matches, EYE = 1.66, MAX = touch ? 16 : 24;
 const R = new T.WebGLRenderer({ canvas: $('view'), antialias: !touch, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.25; R.shadowMap.enabled = !touch; R.shadowMap.type = T.PCFShadowMap; R.autoClear = false; let ratio = Math.min(devicePixelRatio || 1, touch ? 1.6 : 1.75);
 const renderPortraits = portraits(R);
+const renderItem = itemPictures(R);
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(74, 1, .08, 900);
 cam.rotation.order = 'YXZ';
 const town = buildTown(scene, { low: touch }), roundSolids = townSolids(), roundField = new Field(roundSolids);
@@ -1769,7 +1771,7 @@ $('storage-tab').onclick = () => openPage('storage');
 function refreshStorage() {
   if (campaignSlot === null || page !== 'storage') return;
   const people = [roster[active], ...helpers(), ...(atBase() ? others().filter((member) => member.order === 'base') : [])], to = store();
-  drawStorage({ rows: packRows(materials), slots: packSlots(materials), limit: packLimit(), guns: Object.entries(me.own).map(([id, ammo]) => ({ id, ...ammo })), me, people, bags: materials.bags, stores: stores(), to, base, wearName, ready: to?.car && { kit: hasTool('kit', to.car) && sound_(to.car) < 100, gas: hasTool('gas', to.car) && to.car.fuel < 99, body: sound_(to.car), fuel: tank(to.car) } });
+  drawStorage({ rows: packRows(materials), slots: packSlots(materials), limit: packLimit(), guns: Object.entries(me.own).map(([id, ammo]) => ({ id, ...ammo })), me, people, bags: materials.bags, stores: stores(), to, base, wearName, picture: renderItem, ready: to?.car && { kit: hasTool('kit', to.car) && sound_(to.car) < 100, gas: hasTool('gas', to.car) && to.car.fuel < 99, body: sound_(to.car), fuel: tank(to.car) } });
 }
 $('storage-view').addEventListener('click', (event) => {
   const { stash: id, at, all, fetch: from, open, wearbag, member, fix } = event.target.closest('button:not(:disabled)')?.dataset ?? {}; let text = '';

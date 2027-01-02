@@ -35,7 +35,15 @@ try {
   // 5. the locker at home; what is in it counts when you craft
   await p.evaluate(() => { DW.horde.clear(); Object.assign(DW.me, { x: -12, z: -11, yaw: 0 }); DW.input.pressed.add('use'); DW.step(1 / 60); Object.assign(DW.materials(), { wood: 40, metal: 6, parts: 2 }); const at = DW.lockerSpot(); Object.assign(DW.me, { x: at.x, z: at.z + 1.2, yaw: 0 }); DW.step(1 / 60); }); assert.match(await p.locator('#ask').textContent(), /Open Locker 0\/100/); await shot('locker');
   await p.evaluate(() => { DW.input.pressed.add('use'); DW.step(1 / 60); }); for (const name of ['Store all Wood in locker', 'Store Metal in locker', 'Store Hunting Rifle in locker', 'Store Electronic parts in locker', 'Store Parts in locker']) { const button = p.getByRole('button', { name, exact: true }); if (await button.count()) await button.click(); }
-  assert.match(await p.locator('#storage-place').innerText(), /Locker\s*5\/100/i); await shot('locker-page', true); assert.equal(await p.evaluate(() => DW.materials().metal), 0); await p.locator('#resume').click();
+  assert.match(await p.locator('#storage-place').innerText(), /Locker\s*5\/100/i);
+  const images = await p.locator('#storage-place .inventory-art img').evaluateAll(async (icons) => {
+    await Promise.all(icons.map((icon) => icon.decode()));
+    return new Set(icons.map((icon) => icon.src)).size;
+  });
+  assert.ok(images >= 4, 'the locker shows different pictures for different items');
+  assert.ok(await p.locator('#storage-pack .inventory-equipment img').count() >= 3, 'equipped gear has previews');
+  await p.locator('#community-header, .community-header').first().scrollIntoViewIfNeeded();
+  await shot('locker-page', true); assert.equal(await p.evaluate(() => DW.materials().metal), 0); await p.locator('#resume').click();
   await p.evaluate(() => { Object.assign(DW.me, { x: -14.8, z: -14.6 }); DW.input.pressed.add('community'); DW.step(1 / 60); }); await p.getByRole('button', { name: 'Crafting', exact: true }).click(); await press('Craft Repair Kit'); assert.deepEqual(await p.evaluate(() => [DW.materials().goods.kit, DW.locker().find(({ id }) => id === 'metal').qty]), [1, 2]);
   // 6. ammo and heals from the pack
   await p.evaluate(() => { DW.me.own.rifle = { clip: 30, spare: 100 }; DW.me.health = 20; Object.assign(DW.materials().goods, { rounds: 70, firstaid: 1 }); }); await p.getByRole('button', { name: 'Camp', exact: true }).click(); await p.getByRole('button', { name: 'Crafting', exact: true }).click(); await press('Load Rifle rounds'); assert.deepEqual(await p.evaluate(() => [DW.me.own.rifle.spare, DW.materials().goods.rounds]), [150, 20]); await press('Use First aid kit'); assert.equal(await p.evaluate(() => DW.me.health), await p.evaluate(() => DW.me.most)); await p.locator('#resume').click();
