@@ -55,7 +55,13 @@ try {
   assert.equal(await page.evaluate(() => {
     return JSON.parse(localStorage.getItem('lost-hope.campaigns.v1')).slots[0].base;
   }), 'camp');
-  assert.match(await step(), /Manage Community/);
+  assert.doesNotMatch(await step(), /Manage Community/);
+  await page.evaluate(() => Object.assign(DW.me, { x: -12, z: -8.55, yaw: Math.PI, vx: 0, vz: 0 }));
+  assert.match(await step(), /Open door/);
+  await step('use');
+  assert.match(await step(), /Close door/);
+  await step('use');
+  assert.match(await step(), /Open door/);
   await page.evaluate(() => Object.assign(DW.me, { x: -12.4, z: -9.6, yaw: .88, pitch: -.35 }));
   await step();
   await shot('community-table');

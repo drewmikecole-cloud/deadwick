@@ -17,7 +17,7 @@ export function graveView(scene, paint) {
   function person({ look, sick }) {
     const actor = character(look), root = new T.Group(); if (sick) actor.infect(true);
     actor.sleep(); actor.pose(1); actor.root.rotation.x = -Math.PI / 2; actor.root.position.set(0, .13, .85); root.add(actor.root); group.add(root);
-    return { actor, root, sick };
+    return { actor, root, sick, bag: look.bag };
   }
   function plot(one, days) {
     const root = new T.Group(), open = one.state !== 'buried', add = (geometry, z = 0) => { const mesh = new T.Mesh(geometry, paint); mesh.position.z = z; mesh.castShadow = mesh.receiveShadow = true; root.add(mesh); return mesh; };
@@ -35,7 +35,8 @@ export function graveView(scene, paint) {
       for (const one of visible ? remains : []) {
         if (['body', 'carried'].includes(one.state) && now >= one.from && Math.hypot(one.x - me.x, one.z - me.z) < 55) {
           lying.add(one.id);
-          if (people.get(one.id)?.sick !== one.sick && people.has(one.id)) { const { actor, root } = people.get(one.id); actor.dispose(); group.remove(root); people.delete(one.id); }
+          const prior = people.get(one.id);
+          if (prior && (prior.sick !== one.sick || prior.bag !== one.look.bag)) { prior.actor.dispose(); group.remove(prior.root); people.delete(one.id); }
           if (!people.has(one.id)) people.set(one.id, person(one));
           const { root } = people.get(one.id);
           if (one.state === 'carried') { root.position.set(me.x - Math.sin(me.yaw) * .78, .82 + me.y, me.z - Math.cos(me.yaw) * .78); root.rotation.y = me.yaw + Math.PI / 2; } else { root.position.set(one.x, 0, one.z); root.rotation.y = one.yaw; }

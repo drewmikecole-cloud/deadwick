@@ -379,7 +379,10 @@ export function districts(scene) {
       mesh(lootKit, lootGroup);
     }
     const marker = new T.Mesh(new T.RingGeometry(.68, .79, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#e9c37e' }));
-    marker.position.set(site.x, .03, site.z); root.add(marker);
+    const { desk } = layout(site);
+    marker.position.set(desk.x, .84, desk.z);
+    marker.scale.setScalar(.48);
+    inside.add(marker);
     sites.push({ site, lootGroup, marker, inside, glass, brokenGlass, rug, rock });
   }
   return {
@@ -401,7 +404,8 @@ export function districts(scene) {
         }
         inside.visible = Math.hypot(Math.max(0, Math.abs(gathering.me.x - site.cx) - site.w / 2), Math.max(0, Math.abs(gathering.me.z - site.cz) - site.d / 2)) < 26; // furniture is not worth drawing from across town
         lootGroup.visible = !looted.has(site.id);
-        marker.material.color.set(({ Claimed: '#9eda99', Infested: '#cf795d', Occupied: '#75b4d5' })[siteStatus(site)] ?? '#e9c37e');
+        marker.visible = inside.visible && gathering.claimReady(site);
+        if (marker.visible) marker.material.color.set(siteStatus(site) === 'Claimed' ? '#9eda99' : '#e9c37e');
       }
     },
   };

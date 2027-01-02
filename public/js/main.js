@@ -1016,7 +1016,7 @@ function refreshMap() {
   const held = heldGround();
   $('map-factions').innerHTML = materials.map ? `<h3>Who holds the city</h3>${held.map(({ relation, name, post }) => `<div class="holder"><i style="background:${RELATIONS[relation]}"></i><strong>${relation === 'Unidentified' ? 'Unidentified faction' : `${name} · ${relation}`}</strong><small>${post ? post.name : 'Camped in the street'}</small></div>`).join('') || '<p><small>No faction is left.</small></p>'}
     <div class="map-key">${Object.entries(RELATIONS).map(([name, color]) => `<span><i style="background:${color}"></i>${name}</span>`).join('')}</div>` : '';
-  if (materials.map) drawMap($('town-map'), { me, base, tracked, calls, held, siteStatus, whole: mapWhole, packs: hasRadio() ? packs : packs.filter(({ told }) => told), siege: !!siege, cars: cars.filter(({ known }) => known) });
+  if (materials.map) drawMap($('town-map'), { me, base, tracked: trackPoint(tracked), calls, held, siteStatus, whole: mapWhole, packs: hasRadio() ? packs : packs.filter(({ told }) => told), siege: !!siege, cars: cars.filter(({ known }) => known) });
   $('calls').innerHTML = (calls.map(({ id, name, call }) => `<div class="call"><strong>${escapeText(name)}</strong><p>${escapeText(call.over ? `"${TROUBLE[call.kind].plea} ${call.clue}"` : `Heard shouting in the street. ${TROUBLE[call.kind].plea}`)}</p><small>Needs: ${TROUBLE[call.kind].need} · Holds out for ${infectionTime(call.until - elapsed)}</small>${places.length ? `<button data-track="${id}" aria-pressed="${tracked?.id === id}">${tracked?.id === id ? 'Tracking' : `Track ${escapeText(name)}`}</button>` : ''}</div>`).join('') || '<p>Nobody is calling right now.</p>')
     + (hasRadio() ? '<p><small>Your radio is on. Somebody has to be at the base to hear it.</small></p>' : '<p><small>Fix the radio in your base, and people can call you.</small></p>');
 }
@@ -1025,9 +1025,40 @@ function refreshMap() {
 function leaveBody(member, { x, z, yaw = 0 }, bitten) {
   if (campaignSlot === null || !member.look || isChild(member)) return;
   const spot = push({ x, z }, .45, solids);
-  remains.push(newRemains(member, { ...spot, yaw }, elapsed, { bitten }));
+  const body = newRemains(member, { ...spot, yaw }, elapsed, { bitten });
+  body.loot = fallenGear(member === roster[active] ? me : member);
+  remains.push(body);
   const entry = obituaryOf(member); if (entry) entry.lying = true;
   while (remains.length > GRAVE.most) remains.splice(Math.max(0, remains.findIndex(({ state }) => state === 'body')), 1);
+  return body;
+}
+function fallenGear(member) {
+  const weapons = Object.entries(member.own ?? {}).map(([id, { clip, spare }]) =>
+    ({ id: 'gun:' + id, qty: 1, clip, spare: Number.isFinite(spare) ? spare : null }));
+  const bag = member.look?.bag;
+  return bag ? [...weapons, { id: 'bag', kind: bag, qty: 1 }] : weapons;
+}
+function gearOn(body) {
+  return body.loot ?? (body.loot = fallenGear({
+    own: roster.find(({ id }) => id === body.id)?.own, look: body.look,
+  }));
+}
+function lootFallen(body) {
+  const loot = gearOn(body);
+  const recovered = [];
+  for (let i = loot.length - 1; i >= 0; i--) {
+    const row = loot[i], before = row.qty + (row.clip ?? 0) + (row.spare ?? 0);
+    const message = takeStoredItem(loot, i);
+    if (loot[i] === row && before === row.qty + (row.clip ?? 0) + (row.spare ?? 0)) continue;
+    recovered.push(message);
+  }
+  if (!loot.some(({ id }) => id === 'bag') && body.look?.bag) {
+    body.look = { ...body.look };
+    delete body.look.bag;
+  }
+  say(`Gear from ${body.name}`, recovered.join(' ') || 'No gear fits or can be used.');
+  play(recovered.length ? 'take' : 'no');
+  checkpoint();
 }
 const carried = () => remains.find(({ state }) => state === 'carried');
 const obituaryOf = ({ id }) => obituaries.find((entry) => entry.id === id);
@@ -1035,7 +1066,11 @@ const graveDays = (one) => { const entry = obituaryOf(one); return !entry?.days 
 /** The body or grave you are standing over and looking at. */
 function fallenNear(facing) {
   const at = (one) => one.state === 'buried' ? one.grave : one;
-  return remains.filter((one) => ['body', 'buried'].includes(one.state) && elapsed >= one.from && distanceTo(me, at(one)) < GRAVE.reach && (facing(at(one)) > .35 || distanceTo(me, at(one)) < .7)).sort((a, b) => (a.state === 'buried') - (b.state === 'buried') || distanceTo(me, at(a)) - distanceTo(me, at(b)))[0];
+  return remains.filter((one) => {
+    const point = at(one), distance = distanceTo(me, point);
+    return ['body', 'buried'].includes(one.state) && elapsed >= one.from && distance < GRAVE.reach &&
+      (facing(point) > .35 || distance < .7) && clear(me.x, me.z, point.x, point.z, solids, 0);
+  }).sort((a, b) => (a.state === 'buried') - (b.state === 'buried') || distanceTo(me, at(a)) - distanceTo(me, at(b)))[0];
 }
 /** One more, to be sure. */
 function doubleTap() {
@@ -1053,7 +1088,7 @@ function finishGrave() {
   const { one, plot } = digging; digging = null;
   const old = remains.find((other) => other !== one && other.grave && other.state !== 'buried' && other.grave.x === plot.x && other.grave.z === plot.z);
   if (old) { old.grave = null; old.words = null; }
-  if (one.look?.bag) { materials.bags.push(one.look.bag); one.look = { ...one.look }; delete one.look.bag; } // nobody buries a good backpack
+  if (one.look?.bag) { materials.bags.push(one.look.bag); one.loot = gearOn(one).filter(({ id }) => id !== 'bag'); one.look = { ...one.look }; delete one.look.bag; } // nobody buries a good backpack
   Object.assign(one, { state: 'buried', x: plot.x, z: plot.z, grave: { x: plot.x, z: plot.z } });
   if (!one.tapped && one.rises !== null) one.rises = Math.max(one.rises, elapsed + 12); // earth slows them down a little
   if (!plot.open) materials.stone += GRAVE.stone;
@@ -1212,16 +1247,19 @@ function stash(id, at, all) {
   return n ? `${n} ${nameOf({ id }).toLowerCase()} stored.` : `The ${to.key} is full.`;
 }
 function fetch_(at) {
-  const from = store(), row = from?.list[at]; if (!row) return '';
+  return takeStoredItem(store()?.list, at);
+}
+function takeStoredItem(list, at) {
+  const row = list?.[at]; if (!row) return '';
   if (row.id.startsWith('gun:')) {
     const gun = row.id.slice(4), g = GUNS[gun], has = me.own[gun];
     if (has) { if (g.melee || g.spare === Infinity || has.spare >= g.spare) return `${me.name} already carries a ${g.name.toLowerCase()}.`; const n = Math.min(g.spare - has.spare, row.spare + row.clip), fromSpare = Math.min(n, row.spare); if (!n) return `${me.name} already carries a ${g.name.toLowerCase()}.`; has.spare += n; row.spare -= fromSpare; row.clip -= n - fromSpare; return `Took ${n} rounds from the ${g.name.toLowerCase()}.`; }
-    take(from.list, at); me.own[gun] = { clip: row.clip, spare: row.spare ?? g.spare }; return `${me.name} took the ${g.name.toLowerCase()}.`;
+    take(list, at); me.own[gun] = { clip: row.clip, spare: row.spare ?? g.spare }; return `${me.name} took the ${g.name.toLowerCase()}.`;
   }
   const n = Math.min(row.qty, fits(row.id)); if (!n) return 'Your pack is full.';
-  if (row.id === 'bag') { materials.bags.push(row.kind); take(from.list, at); return `Took the ${BAGS[row.kind].name.toLowerCase()}.`; }
-  if (row.id === 'wear') { materials.wardrobe.push(row.look); take(from.list, at); return `Took the ${wearName(row.look).toLowerCase()}.`; }
-  take(from.list, at, n); shelfOf(materials, row.id)[row.id] += n; return `Took ${n} ${nameOf(row).toLowerCase()}.`;
+  if (row.id === 'bag') { materials.bags.push(row.kind); take(list, at); return `Took the ${BAGS[row.kind].name.toLowerCase()}.`; }
+  if (row.id === 'wear') { materials.wardrobe.push(row.look); take(list, at); return `Took the ${wearName(row.look).toLowerCase()}.`; }
+  take(list, at, n); shelfOf(materials, row.id)[row.id] += n; return `Took ${n} ${nameOf(row).toLowerCase()}.`;
 }
 /** Things that arrive by themselves go in the locker while there is room. */
 function deliver(id, n) { const left = n - (base ? put(locker, STORE.locker, { id, qty: n }) : 0); if (left > 0) shelfOf(materials, id)[id] += left; }
@@ -2096,7 +2134,12 @@ function turn(member) {
   if (campaignSlot === null || !member.look || isChild(member)) return;
   const position = push(member === me ? { x: me.x + 1.5, z: me.z + 1.4 } : { x: member.x, z: member.z }, .36, solids);
   const zombie = horde.add('walker', position.x, position.z, 86, 1);
-  if (zombie) { attachTurned(zombie, member.look); zombie.was = member.id; }
+  const body = leaveBody(member, { ...position, yaw: member.yaw }, true);
+  if (zombie) {
+    attachTurned(zombie, member.look); zombie.was = member.id;
+    if (body) Object.assign(body, { state: 'up', rises: null });
+    const entry = obituaryOf(member); if (entry) delete entry.lying;
+  }
 }
 function advanceWorld(dt) {
   const previousDay = clock.day;
@@ -2270,6 +2313,13 @@ const sweepRooms = (site) => roomFloor(site).filter(({ spots }) => spots.length)
 const coastalShelter = ({ id }) => id === 'pier' || id === 'clubhouse';
 const needsSweep = (site) => !claims.has(site.id) && !occupying(site) &&
   !testing() && (!swept.has(site.id) || infestations.has(site.id));
+const claimReady = (site) => site === base || !needsSweep(site) && !occupying(site) &&
+  (!SAFEHOUSES.includes(site) || !base || coastalShelter(site));
+function trackPoint(site) {
+  if (campaignSlot === null || !site || !SAFEHOUSES.includes(site) && !BUILDINGS.includes(site)) return site;
+  if (claimReady(site)) return layout(site).desk;
+  return site.entry ?? site;
+}
 function infectedRooms(site) {
   if (!needsSweep(site)) return '';
   const rooms = sweepRooms(site).length;
@@ -2394,8 +2444,10 @@ function upstairsInteraction(flight, use) {
   }
   return [`Take ${spot.name}`, 'Take'];
 }
-function interact(use) {
+let canLootFallen = false;
+function interact(use, loot = false) {
   saved = null;
+  canLootFallen = false;
   const campaign = campaignSlot !== null;
   const cache = !campaign && availableCaches().find((place) => distanceTo(me, place) < COMMUNITY.cacheRange);
   const interior = buildings().find((building) => insideBuilding(building, me));
@@ -2452,12 +2504,12 @@ function interact(use) {
   } else if (access && !(spot?.id === 'corpse-0' && access.action === 'Search')) {
     ({ prompt, action, blocked = false } = access);
     if (use && !blocked) { access.run(); checkpoint(); }
-  } else if (home && campaign && !entrance && !stranger && !load && !atRadio && !atLocker &&
+  } else if (home && campaign && !entrance && !stranger && !load && !fallen && !atRadio && !atLocker &&
     facing(layout(base).desk) > .5) {
     prompt = `Manage Community · ${base.name}`;
     action = 'Manage';
     if (use) toggleCommunity();
-  } else if (site && !entrance && !stranger && !load) {
+  } else if (site && !entrance && !stranger && !load && !fallen) {
     // Walls decide in Community Mode: whatever is still outside will stay there.
     const threatens = (being) => being.health > 0 && (campaign ? insideBuilding(site, being) : distanceTo(site, being) < COMMUNITY.claimThreatRange);
     const sweep = campaign && infectedRooms(site);
@@ -2478,7 +2530,7 @@ function interact(use) {
       play('buy');
       checkpoint();
     }
-  } else if (building && !entrance && !stranger && !load && !claims.has(building.id)) {
+  } else if (building && !entrance && !stranger && !load && !fallen && !claims.has(building.id)) {
     const occupant = occupying(building);
     const needs = requirements(building);
     if (houseLocked(building) && !openedWindow(found, building.id)) needs.unshift('get inside first');
@@ -2503,11 +2555,14 @@ function interact(use) {
       action = 'Bury';
       if (use && !blocked) digging = { one: load, plot, left: plot.open ? GRAVE.dig / 2 : GRAVE.dig };
     }
-  } else if (fallen && fallen.state === 'body') {
-    prompt = `Carry ${escapeText(fallen.name)}${fallen.tapped ? '' : ` · <b>${input.mode === 'touch' ? 'Fire' : 'Attack'} to make sure they stay down</b>`}`;
+  } else if (fallen && fallen.state === 'body' && !entrance) {
+    canLootFallen = gearOn(fallen).length > 0;
+    const lootKey = input.mode === 'touch' ? 'Loot' : input.mode === 'pad' ? 'X Loot gear' : `${escapeText(keyOf('retire'))} Loot gear`;
+    prompt = `Carry ${escapeText(fallen.name)}${fallen.tapped ? '' : ` · <b>${input.mode === 'touch' ? 'Fire' : 'Attack'} to make sure they stay down</b>`}${canLootFallen ? ` · ${lootKey}` : ''}`;
     action = 'Carry';
-    if (use) { fallen.state = 'carried'; play('step'); }
-  } else if (fallen && fallen.visited !== clock.day) {
+    if (loot && canLootFallen) lootFallen(fallen);
+    else if (use) { fallen.state = 'carried'; play('step'); }
+  } else if (fallen?.state === 'buried' && fallen.visited !== clock.day) {
     prompt = `Pay respects to ${escapeText(fallen.name)}`;
     action = 'Respect';
     if (use) {
@@ -2643,8 +2698,8 @@ function interact(use) {
     prompt = `Call out to ${escapeText(mindOf(hail).name)} <b>${hail.group.site.name}</b>`;
     action = 'Call';
     if (use) { talkTo(hail); return; }
-  } else if (home) {
-    prompt = campaign ? `Manage Community · ${base.name}` : `Manage ${base.name}`;
+  } else if (home && !campaign) {
+    prompt = `Manage ${base.name}`;
     action = 'Manage';
     if (use) toggleCommunity();
   } else if (shop) {
@@ -2722,10 +2777,11 @@ function player(dt, w) {
   if (infirmary) roster.forEach((member, index) => {
     if (index !== active && member.health > 0) member.health = Math.min(member.most, member.health + COMMUNITY.infirmaryRecovery * (member.trait.recovery ?? 1) * dt);
   });
-  if (building) { set('ask', ''); $('ask').className = ''; } else interact(w.did.has('use'));
+  if (building) { canLootFallen = false; set('ask', ''); $('ask').className = ''; }
+  else interact(w.did.has('use'), w.did.has('retire') || input.mode === 'pad' && w.did.has('reload'));
   if (saved && state === 'play' && (w.did.has('retire') || input.mode === 'pad' && w.did.has('reload'))) { talkTo(saved); return; }
-  for (const [name, idle, busy] of [['fire', 'Fire', 'Place'], ['reload', 'Reload', 'Turn'], ['swap', 'Swap', 'Next'], ['build', 'Build', 'Done'], ['retire', carried() ? 'Put down' : 'Talk', 'Remove']]) { const button = document.querySelector(`[data-do=${name}]`), label = building ? busy : idle; if (button.textContent !== label) button.textContent = label; }
-  for (const [name, on] of [['build', campaignSlot !== null && !!base], ['retire', !!building || !!carried() || !!saved]]) document.querySelector(`[data-do=${name}]`).hidden = !on;
+  for (const [name, idle, busy] of [['fire', 'Fire', 'Place'], ['reload', 'Reload', 'Turn'], ['swap', 'Swap', 'Next'], ['build', 'Build', 'Done'], ['retire', carried() ? 'Put down' : canLootFallen ? 'Loot' : 'Talk', 'Remove']]) { const button = document.querySelector(`[data-do=${name}]`), label = building ? busy : idle; if (button.textContent !== label) button.textContent = label; }
+  for (const [name, on] of [['build', campaignSlot !== null && !!base], ['retire', !!building || !!carried() || canLootFallen || !!saved]]) document.querySelector(`[data-do=${name}]`).hidden = !on;
   if (state !== 'play') return;
   for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.t -= dt; d.g.rotation.y += dt * 2; d.g.position.y = .8 + Math.sin(time * 3) * .08; d.g.visible = d.t > 5 || Math.sin(d.t * 14) > 0; const got = Math.hypot(d.g.position.x - me.x, d.g.position.z - me.z) < 1.1; if (got) { play('take'); if (d.kind === 'ammo') { fill(); say('', 'Ammo filled'); } else { me.health = me.most; say('', 'Patched up'); } } if (got || d.t < 0) { scene.remove(d.g); drops.splice(i, 1); } }
 }
@@ -2739,7 +2795,8 @@ function hud(dt) {
   if (tracked?.id === 'radio-task' && !(hudTask > time)) { hudTask = time + .4; tracked = radioTask() ?? base; }
   set('destination', tracked ? escapeText(tracked.name) : 'Explore the town');
   const shelterSweep = tracked?.entry && !insideBuilding(tracked, me) && infectedRooms(tracked);
-  set('distance', tracked ? `${Math.round(distanceTo(me, tracked))} m · ${tracked === base ? 'Home' : shelterSweep || (tracked.type ? siteStatus(tracked) : tracked.kind ?? (tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'))}` : '');
+  const target = trackPoint(tracked);
+  set('distance', tracked ? `${Math.round(distanceTo(me, target))} m · ${tracked === base ? 'Home' : shelterSweep || (tracked.type ? siteStatus(tracked) : tracked.kind ?? (tracked.supplies ? 'Supply cache' : tracked.color ? 'Faction outpost' : 'Claimable shelter'))}` : '');
   const interior = buildings().find((building) => insideBuilding(building, me));
   const invaded = inBase(me) && horde.list.some((z) => z.health > 0 && inBase(z));
   const safe = interior && SAFES.find(({ site, id }) => site === interior.id && !found.has(id));
@@ -2749,7 +2806,6 @@ function hud(dt) {
   set('building-status', me.upper && interior ? `${interior.name} · Floor 2 · ${roomAt(upperRoom().upper, me)?.name ?? 'Landing'}` : inBase(me) ? `${base.name} · ${invaded ? 'Infected inside!' : gates.includes(0) ? 'Door breached' : doors.some((door) => door.held && door.manual === true) ? 'Door open' : 'Doors secured'}${safeNote}` :
     inside ? `${inside.name} · ${sweep || (SITE_LOOT.get(inside.id).some((spot) => !found.has(spot.id)) ? 'Loose loot inside' : 'Rooms searched')}${safeNote}` : '');
   set('room-status', inside && !me.upper ? [upperStorey(inside) && 'Floor 1', roomAt(inside, me)?.name].filter(Boolean).join(' · ') : '');
-  const target = tracked === interior && tracked?.loot && !outerSite(tracked) && !looted.has(tracked.id) ? tracked.loot : tracked?.entry && !insideBuilding(tracked, me) && distanceTo(me, tracked.entry) > 1.5 ? tracked.entry : tracked;
   const heading = target ? Math.atan2(target.x - me.x, me.z - target.z) + me.yaw : 0;
   $('bearing').style.transform = `rotate(${heading}rad)`;
   if (campaignSlot !== null) {
@@ -2909,7 +2965,7 @@ function draw() {
   const fieldVisible = state !== 'menu' && state !== 'campaign';
   const expanded = campaignSlot !== null && fieldVisible;
   town.roundOnly.visible = town.beyond.visible = !expanded;
-  campaignTerrain?.visuals.show(expanded, looted, siteStatus, { table: table(), gathered, felled, day: clock.day, doors: doors.filter((door) => !door.built), seed, found, me });
+  campaignTerrain?.visuals.show(expanded, looted, siteStatus, { table: table(), gathered, felled, day: clock.day, doors: doors.filter((door) => !door.built), seed, found, me, claimReady });
   works.draw({ visible: expanded, builds, openings: new Map(doors.filter((door) => door.built).map((door) => [door.built, door.open])), ghost: building && state === 'play' ? planned : null, base, time });
   for (const board of town.boards) board.visible = fieldVisible && !expanded;
   drawCompanions();
@@ -2917,7 +2973,7 @@ function draw() {
   drawRadio(expanded && base ? radioPosition(base) : null, hasRadio(), time);
   drawCars({ visible: expanded, cars, driving, me }); drawLocker(expanded && base ? lockerSpot() : null);
   cemetery.draw({ visible: expanded, remains, me, now: elapsed, daysOf: graveDays });
-  updateMarkers({ visible: fieldVisible, base, looted, time, campaign: expanded });
+  updateMarkers({ visible: fieldVisible, base, looted, time, campaign: expanded, claimReady });
   factions.draw(fieldVisible);
   factions.drawCaptives(fieldVisible && expanded ? captivePlaces() : []);
   town.step(time, cam.position, fieldVisible ? clock.light : 0, expanded || !fieldVisible);

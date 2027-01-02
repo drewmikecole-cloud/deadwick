@@ -4,6 +4,7 @@ import { COMMUNITY, SHELTERS, DIPLOMACY, CLAIM_LIMITS, SCRAP_ITEMS, CRAFT_RECIPE
 import { upperStorey } from './storeys.js';
 import { COURAGE, PERSONAS, isChild } from './natures.js';
 import { PALETTES, escapeText, portrait } from './campaign.js';
+import { layout } from './interiors.js';
 
 const $ = (id) => document.getElementById(id);
 export const distanceTo = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -117,13 +118,16 @@ export function siteMarkers(scene) {
       crate.position.y = .22;
       marker.add(crate);
     }
-    marker.position.set(place.x, .05, place.z);
+    const point = place.entry ? layout(place).desk : place;
+    marker.position.set(point.x, place.entry ? .84 : .05, point.z);
+    if (place.entry) marker.scale.setScalar(.48);
     scene.add(marker);
     return { place, marker, token, material };
   });
-  return ({ visible, base, looted, time, campaign }) => {
+  return ({ visible, base, looted, time, campaign, claimReady }) => {
     for (const { place, marker, token, material } of markers) {
-      marker.visible = visible && campaign === !!place.entry && !looted.has(place.id) && (!base || place.supplies || place === base);
+      marker.visible = visible && campaign === !!place.entry && !looted.has(place.id) &&
+        (campaign ? claimReady(place) : !base || place.supplies || place === base);
       token.rotation.y = time * 1.8;
       material.color.set(place === base ? '#a9ef9a' : place.supplies ? '#ffcd70' : '#9edadd');
     }

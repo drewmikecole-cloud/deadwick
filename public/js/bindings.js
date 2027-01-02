@@ -5,7 +5,7 @@ export const ACTIONS = {
   forward: ['Walk forward', ['KeyW']], back: ['Walk back', ['KeyS']], strafeLeft: ['Step left', ['KeyA']], strafeRight: ['Step right', ['KeyD']],
   run: ['Run', ['ShiftLeft', 'ShiftRight']], jump: ['Jump, brake a car', ['Space']], crouch: ['Crouch', ['KeyZ']],
   fire: ['Attack, shoot, build', ['Mouse0']], aim: ['Aim', ['Mouse2']], reload: ['Reload, turn a piece', ['KeyR']], melee: ['Melee, stealth takedown', ['KeyV']], swap: ['Next weapon, previous page', ['KeyQ']],
-  use: ['Interact, next page', ['KeyE', 'KeyF']], retire: ['Put down, talk, take down', ['KeyX']], build: ['Building mode', ['KeyB']],
+  use: ['Interact, next page', ['KeyE', 'KeyF']], retire: ['Loot gear, put down, talk, remove', ['KeyX']], build: ['Building mode', ['KeyB']],
   community: ['Community menu', ['KeyC']], squad: ['Survivors, take control', ['KeyT']], map: ['City map', ['KeyM']], order: ['Call or send a survivor', ['KeyG']], pause: ['Pause', ['KeyP']],
 };
 /** These always do the same: leaving, confirming, choosing a weapon or building piece, and moving through a menu. */

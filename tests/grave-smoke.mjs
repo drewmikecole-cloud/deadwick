@@ -14,8 +14,18 @@ try {
   const [spot] = plots, stand = (x, z, pitch = 0) => p.evaluate(([a, c, d]) => Object.assign(DW.me, { x: a, z: c, yaw: 0, pitch: d, vx: 0, vz: 0 }), [x, z, pitch]);
   const kill = (at, bitten) => p.evaluate(([where, sick]) => { const [mate] = DW.mates(); if (mate.look.age === 3) mate.look.age = 0; Object.assign(mate, where, { health: 1, infectedUntil: sick ? 1e9 : null }); DW.harm(mate, { kind: 'walker', damage: 500, x: where.x, z: where.z }); return mate.name; }, [at, bitten]);
   // 1. a companion falls; without a shovel there is no grave
+  await p.evaluate(() => {
+    const [mate] = DW.mates();
+    mate.look.bag = 3;
+    mate.own = { rifle: { clip: 7, spare: 12 } };
+  });
   const name = await kill(spot, true); let one = await fallen(0); assert.deepEqual([one.name, one.state, one.tapped], [name, 'body', false]);
-  await stand(spot.x, spot.z + 1.3, -.8); assert.match(await run(0), new RegExp(`Carry ${name}.*make sure`)); await shot('body');
+  await stand(spot.x, spot.z + 1.3, -.8); assert.match(await run(0), new RegExp(`Carry ${name}.*make sure.*Loot gear`)); await shot('body');
+  await run(0, 'retire');
+  assert.deepEqual(await p.evaluate(() => DW.me.own.rifle), { clip: 7, spare: 12 });
+  assert.equal(await p.evaluate(() => DW.materials().bags.filter((kind) => kind === 3).length), 1);
+  assert.deepEqual((await fallen(0)).loot, []);
+  assert.doesNotMatch(await run(0, 'retire'), /Loot gear/);
   // 2. double tap, carry, dig
   await p.evaluate(() => { DW.input.pressed.add('fire'); }); await p.evaluate(() => { const old = DW.input.read; DW.input.read = function (...a) { const w = old.apply(this, a); w.fire = true; return w; }; DW.me.held = false; DW.step(1 / 60); DW.input.read = old; });
   assert.equal((await fallen(0)).tapped, true, 'made sure');
