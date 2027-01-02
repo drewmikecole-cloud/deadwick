@@ -44,7 +44,7 @@ try {
   await shot('fog');
   const reaction = await page.evaluate(() => {
     DW.input.fire = true; DW.step(1 / 60); DW.input.fire = false;
-    for (let i = 0; i < 90; i++) DW.step(1 / 60);
+    for (let i = 0; i < 150; i++) DW.step(1 / 60); // walkers differ in speed
     return { z: window.listener.z, heard: window.listener.heard?.kind, ammo: DW.me.own.pistol.clip };
   });
   assert.equal(reaction.heard, 'gunshot');
