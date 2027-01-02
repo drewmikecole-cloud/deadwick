@@ -34,7 +34,7 @@ try {
   assert.match(await page.locator('#distance').textContent(), /0\/6 rooms cleared/);
   await page.evaluate(() => Object.assign(DW.me, { x: -12, z: -11, vx: 0, vz: 0 }));
   await step();
-  assert.match(await step('use'), /0\/6 rooms cleared/);
+  assert.match(await step('use'), /0\/6 rooms cleared.*Community Table/);
   assert.equal(await page.evaluate(() => {
     const guard = DW.horde.list.find(({ siteId }) => siteId === 'camp');
     guard.health = 0;
@@ -55,6 +55,23 @@ try {
   assert.equal(await page.evaluate(() => {
     return JSON.parse(localStorage.getItem('lost-hope.campaigns.v1')).slots[0].base;
   }), 'camp');
+  assert.match(await step(), /Manage Community/);
+  await page.evaluate(() => Object.assign(DW.me, { x: -12.4, z: -9.6, yaw: .88, pitch: -.35 }));
+  await step();
+  await shot('community-table');
+  await step('use');
+  assert.ok(await page.locator('#community-panel').isVisible());
+  await click('Resume');
+  assert.ok(await page.evaluate(() => {
+    DW.horde.clear();
+    const crew = DW.mates();
+    crew.forEach((member, i) => Object.assign(member, { x: -12.5 + i, z: -15.5 }));
+    const start = crew.map(({ x, z }) => ({ x, z }));
+    return Array.from({ length: 300 }, () => {
+      DW.step(1 / 60);
+      return crew.some((member, i) => Math.hypot(member.x - start[i].x, member.z - start[i].z) > 1.4 && member.moving);
+    }).some(Boolean);
+  }), 'survivors walk between spots inside the claimed base');
 
   const item = await page.evaluate(async () => {
     const { SITE_LOOT } = await import('./js/field-loot.js');

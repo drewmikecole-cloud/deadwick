@@ -309,13 +309,24 @@ try {
   await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   await campaign.getByRole('button', { name: /Upgrade to Infirmary/ }).click();
   await campaign.locator('#resume').click();
-  await campaign.evaluate(async () => {
+  const claimPrompt = await campaign.evaluate(async () => {
     const { BUILDINGS } = await import('./js/plan.js');
+    const { layout } = await import('./js/interiors.js');
     const cottage = BUILDINGS.find((site) => site.id === 'old-home-0');
     Object.assign(DW.me, { x: cottage.x, z: cottage.z });
+    DW.step(1 / 60);
+    const outside = document.getElementById('ask').textContent;
+    const { desk } = layout(cottage);
+    Object.assign(DW.me, { x: desk.x, z: desk.z + .65, yaw: 0, vx: 0, vz: 0 });
+    DW.horde.clear();
+    DW.step(1 / 60);
+    const inside = document.getElementById('ask').textContent;
     DW.input.pressed.add('use'); DW.step(1 / 60);
     DW.input.pressed.add('community'); DW.step(1 / 60);
+    return { outside, inside };
   });
+  assert.doesNotMatch(claimPrompt.outside, /Claim Alder Cottage/);
+  assert.match(claimPrompt.inside, /Claim Alder Cottage.*Community Table/);
   await campaign.getByRole('button', { name: 'Camp', exact: true }).click();
   assert.match(await campaign.locator('#community-summary').textContent(), /2\/3 claims/);
   await campaign.locator('[data-retire="1"]').click();

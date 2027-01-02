@@ -19,6 +19,7 @@ function mesh(kit, parent, material = paint) {
   const model = new T.Mesh(kit.geometry(), material);
   model.receiveShadow = true;
   parent.add(model);
+  return model;
 }
 
 function buildInterior(site, kit, flight) {
@@ -115,6 +116,21 @@ function gatheringVisuals(group) {
   benchKit.box('#824739', .14, .055, .44, -.39, .955, .02, { ry: -.49 });
   benchKit.box('#777f78', .25, .1, .12, -.43, 1, -.16, { ry: -.49 });
   mesh(benchKit, bench);
+  const desks = new Kit();
+  const sharedDesks = [];
+  for (const place of [...SAFEHOUSES, ...BUILDINGS]) {
+    const { desk, bench: workbench } = layout(place);
+    const kit = desk === workbench ? new Kit() : desks;
+    const { x, z } = desk;
+    kit.box('#54645d', .88, .09, .5, x, .775, z, { pat: 1 });
+    for (const dx of [-.36, .36]) for (const dz of [-.19, .19])
+      kit.box('#353e3b', .065, .74, .065, x + dx, .37, z + dz);
+    kit.box('#e0d1a6', .29, .022, .24, x - .14, .831, z, { ry: .18 });
+    kit.box('#b59452', .22, .055, .17, x + .19, .851, z - .05);
+    kit.box('#b58f50', .56, .13, .025, x, .68, z + .255);
+    if (kit !== desks) sharedDesks.push({ x, z, model: mesh(kit, group) });
+  }
+  mesh(desks, group);
   const piles = [ARRIVAL_SALVAGE, ...LITTER, ...HARVEST, ...STICK_PILES].map((spot, n) => {
     const root = new T.Group(), kit = new Kit();
     if (spot.scrap || spot.crop) salvageModel(kit, spot.x, spot.z, spot.scrap ?? spot.crop, n);
@@ -134,6 +150,7 @@ function gatheringVisuals(group) {
   });
   return ({ table, gathered, felled, day }) => {
     bench.position.set(table.x, 0, table.z);
+    for (const { x, z, model } of sharedDesks) model.visible = x !== table.x || z !== table.z;
     for (const { spot, root } of piles) root.visible = (gathered[spot.id] ?? 0) < day;
     for (const { tree, live, foot } of trees) {
       live.visible = !felled.has(tree.id);

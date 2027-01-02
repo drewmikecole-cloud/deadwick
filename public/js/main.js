@@ -233,9 +233,28 @@ const spotFor = (member) => { const spots = campSpots(base); return spots[roster
 function order(member, command) {
   member.order = command;
   member.stuck = 0;
+  const mind = witsOf(member);
+  mind.rounds = null;
+  mind.restUntil = 0;
 }
 /** Everyone but you makes themselves at home. */
 function settleIn() { for (const member of others()) order(member, 'base'); }
+function homeActivity(member, people) {
+  const mind = witsOf(member), anchor = spotFor(member);
+  if (!inBase(member)) { mind.rounds = null; return anchor; }
+  if (mind.rounds && (distanceTo(member, mind.rounds) < .48 || member.stuck > 1.5)) {
+    mind.rounds = null;
+    mind.restUntil = elapsed + 4 + roster.indexOf(member) % 5;
+  }
+  if (mind.rounds) return mind.rounds;
+  if (elapsed < (mind.restUntil ?? 0)) return member;
+  const nearby = campSpots(base).filter((spot) => distanceTo(member, spot) > 1.6 &&
+    people.every((other) => other === member || distanceTo(other, spot) > .85 && witsOf(other).rounds !== spot) &&
+    clear(member.x, member.z, spot.x, spot.z, solids, SQUAD.radius));
+  if (nearby.length) return (mind.rounds = nearby[Math.floor(Math.random() * nearby.length)]);
+  mind.restUntil = elapsed + 3;
+  return member;
+}
 function moveSquad(dt) {
   const people = present(), followers = people.filter((member) => member.order === 'follow');
   if (!people.length) { if (!driving) travelTime = 0; return; }
@@ -243,12 +262,12 @@ function moveSquad(dt) {
   campaignTerrain.field.aim(lead.x, lead.z);
   for (const member of people) {
     if (mindDanger(member, people, dt)) continue;
-    const following = member.order === 'follow', goal = following ? lead : spotFor(member);
+    const following = member.order === 'follow', goal = following ? lead : homeActivity(member, people);
     walk(member, goal, dt, following
       ? { solids, field: campaignTerrain.field, stop: SQUAD.stop + followers.indexOf(member) * .45, fast: me.crouched ? 1.45 : 0 }
       : { solids, field: homeField, stop: .25, hurry: !inBase(member) });
     const route = following ? campaignTerrain.field : homeField;
-    if (member.stuck > SQUAD.stuckTime && route?.dist[route.near(route.cell(member.x, member.z))] >= 0) {
+    if (member.stuck > SQUAD.stuckTime && (following || !inBase(member)) && route?.dist[route.near(route.cell(member.x, member.z))] >= 0) {
       // wedged somewhere: catch up out of sight
       Object.assign(member, following ? push({ x: me.x + Math.sin(me.yaw) * 3, z: me.z + Math.cos(me.yaw) * 3 }, SQUAD.radius, solids) : goal, { stuck: 0 });
     }
@@ -2221,7 +2240,7 @@ const fill = () => { for (const [k, a] of Object.entries(me.own)) { a.spare = GU
 const sweepRooms = (site) => roomFloor(site).filter(({ spots }) => spots.length);
 const coastalShelter = ({ id }) => id === 'pier' || id === 'clubhouse';
 const needsSweep = (site) => !claims.has(site.id) && !occupying(site) &&
-  (infestations.has(site.id) || (!base || coastalShelter(site)) && !swept.has(site.id) && !testing());
+  !testing() && (!swept.has(site.id) || infestations.has(site.id));
 function infectedRooms(site) {
   if (!needsSweep(site)) return '';
   const rooms = sweepRooms(site).length;
@@ -2350,14 +2369,18 @@ function interact(use) {
   saved = null;
   const campaign = campaignSlot !== null;
   const cache = !campaign && availableCaches().find((place) => distanceTo(me, place) < COMMUNITY.cacheRange);
-  const site = bases().find((place) => (!base || campaign && coastalShelter(place) && place !== base) &&
-    distanceTo(me, place) < COMMUNITY.claimRange);
-  if (relocation !== site) relocation = null;
   const interior = buildings().find((building) => insideBuilding(building, me));
   const indoors = interior ?? (campaign && SAFEHOUSES.find((building) => insideBuilding(building, me)));
-  const home = base && (inBase(me) || distanceTo(me, base) < COMMUNITY.claimRange);
+  const atDesk = campaign && indoors && !me.upper && (() => {
+    const { desk, walls } = layout(indoors);
+    return distanceTo(me, desk) < 2.05 && clear(me.x, me.z, desk.x, desk.z, walls, 0);
+  })();
+  const site = campaign ? atDesk && (!base || coastalShelter(indoors) && indoors !== base) && SAFEHOUSES.includes(indoors) && indoors :
+    !base && bases().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
+  if (relocation !== site) relocation = null;
+  const home = base && (campaign ? indoors === base && atDesk : inBase(me) || distanceTo(me, base) < COMMUNITY.claimRange);
   const shop = !campaign && SHOPS.find((place) => distanceTo(me, place) < 2.3);
-  const building = buildings().find((place) => distanceTo(me, place) < COMMUNITY.claimRange);
+  const building = atDesk && interior;
   const pickup = campaign && [...readyGathering(), ...lying()].find((place) => distanceTo(me, place) < GATHER.range);
   const tree = campaign && GATHER_TREES.find((place) => !felled.has(place.id) && distanceTo(me, place) < GATHER.chopRange);
   const workbench = atTable();
@@ -2400,6 +2423,44 @@ function interact(use) {
   } else if (access && !(spot?.id === 'corpse-0' && access.action === 'Search')) {
     ({ prompt, action, blocked = false } = access);
     if (use && !blocked) { access.run(); checkpoint(); }
+  } else if (home && campaign && !entrance && !stranger && !load && !atRadio && !atLocker &&
+    facing(layout(base).desk) > .5) {
+    prompt = `Manage Community · ${base.name}`;
+    action = 'Manage';
+    if (use) toggleCommunity();
+  } else if (site && !entrance && !stranger && !load) {
+    // Walls decide in Community Mode: whatever is still outside will stay there.
+    const threatens = (being) => being.health > 0 && (campaign ? insideBuilding(site, being) : distanceTo(site, being) < COMMUNITY.claimThreatRange);
+    const sweep = campaign && infectedRooms(site);
+    const moving = campaign && !!base, underAttack = moving && (siege || demand);
+    blocked = !!sweep || !!underAttack || horde.list.some(threatens) || factions.people.some((person) => factionStanding(person.group.trust) === 'Hostile' && threatens(person));
+    prompt = sweep || (underAttack ? 'Resolve the attack on your current base first' :
+      blocked ? campaign ? 'Clear the building to claim this shelter' : 'Clear nearby threats to claim this shelter' :
+      moving ? relocation === site ? 'Confirm move · Supplies travel, structures stay' : `Move base to ${site.name}` : `Claim ${site.name} as base`);
+    if (campaign) prompt += ' · Community Table';
+    action = moving ? 'Move base' : 'Claim';
+    if (use && !blocked) {
+      if (moving && relocation !== site) { relocation = site; interact(false); return; }
+      if (moving) { claims.delete(base.id); relocation = null; gates = []; radioFixed = false; }
+      base = site;
+      if (campaign) { claims.add(site.id); secureBase(); settleIn(); }
+      tracked = campaign ? base : nearest(availableCaches()) ?? base; if (campaign) startRadioTask();
+      say('Base claimed', campaign ? `${base.name} · First task: fix the radio` : `${base.name} · Open Community to manage it`);
+      play('buy');
+      checkpoint();
+    }
+  } else if (building && !entrance && !stranger && !load && !claims.has(building.id)) {
+    const occupant = occupying(building);
+    const needs = requirements(building);
+    if (houseLocked(building) && !openedWindow(found, building.id)) needs.unshift('get inside first');
+    const sweep = infectedRooms(building);
+    if (sweep || horde.list.some((zombie) => zombie.health > 0 && insideBuilding(building, zombie))) needs.unshift(sweep || 'Clear the infected');
+    if (occupant && factionStanding(occupant.trust) !== 'Allied') needs.unshift(`${occupant.met ? occupant.site.name : 'an unidentified faction'} occupies it`);
+    blocked = needs.length > 0;
+    prompt = blocked ? `${building.name} · ${needs.join(' · ')}` : `Claim ${building.name}`;
+    prompt += ' · Community Table';
+    action = 'Claim';
+    if (use && !blocked) claimBuilding(building);
   } else if (spot && !load) {
     const job = search(spot);
     ({ prompt, action } = job);
@@ -2528,38 +2589,7 @@ function interact(use) {
       say('', `Recovered ${found} supplies`);
       play('take');
     }
-  } else if (site) {
-    // Walls decide in Community Mode: whatever is still outside will stay there.
-    const threatens = (being) => being.health > 0 && (campaign ? insideBuilding(site, being) : distanceTo(site, being) < COMMUNITY.claimThreatRange);
-    const sweep = campaign && infectedRooms(site);
-    const moving = campaign && !!base, underAttack = moving && (siege || demand);
-    blocked = !!sweep || !!underAttack || horde.list.some(threatens) || factions.people.some((person) => factionStanding(person.group.trust) === 'Hostile' && threatens(person));
-    prompt = sweep || (underAttack ? 'Resolve the attack on your current base first' :
-      blocked ? campaign ? 'Clear the building to claim this shelter' : 'Clear nearby threats to claim this shelter' :
-      moving ? relocation === site ? 'Confirm move ? Supplies travel, structures stay' : `Move base to ${site.name}` : `Claim ${site.name} as base`);
-    action = moving ? 'Move base' : 'Claim';
-    if (use && !blocked) {
-      if (moving && relocation !== site) { relocation = site; interact(false); return; }
-      if (moving) { claims.delete(base.id); relocation = null; gates = []; radioFixed = false; }
-      base = site;
-      if (campaign) { claims.add(site.id); secureBase(); settleIn(); }
-      tracked = campaign ? base : nearest(availableCaches()) ?? base; if (campaign) startRadioTask();
-      say('Base claimed', campaign ? `${base.name} · First task: fix the radio` : `${base.name} · Open Community to manage it`);
-      play('buy');
-      checkpoint();
-    }
-  } else if (building && !claims.has(building.id)) {
-    const occupant = occupying(building);
-    const needs = requirements(building);
-    if (houseLocked(building) && !openedWindow(found, building.id)) needs.unshift('get inside first');
-    const sweep = infectedRooms(building);
-    if (sweep || horde.list.some((zombie) => zombie.health > 0 && insideBuilding(building, zombie))) needs.unshift(sweep || 'Clear the infected');
-    if (occupant && factionStanding(occupant.trust) !== 'Allied') needs.unshift(`${occupant.met ? occupant.site.name : 'an unidentified faction'} occupies it`);
-    blocked = needs.length > 0;
-    prompt = blocked ? `${building.name} · ${needs.join(' · ')}` : `Claim ${building.name}`;
-    action = 'Claim';
-    if (use && !blocked) claimBuilding(building);
-  } else if (workbench) {
+  } else if (workbench && !(home && campaign && layout(base).desk === layout(base).bench)) {
     prompt = 'Use Crafting Table';
     action = 'Craft';
     if (use) toggleCommunity('crafting');
@@ -2585,7 +2615,7 @@ function interact(use) {
     action = 'Call';
     if (use) { talkTo(hail); return; }
   } else if (home) {
-    prompt = `Manage ${base.name}`;
+    prompt = campaign ? `Manage Community · ${base.name}` : `Manage ${base.name}`;
     action = 'Manage';
     if (use) toggleCommunity();
   } else if (shop) {

@@ -114,6 +114,10 @@ export function layout(place) {
   const boxes = pieces.filter(({ type: t }) => t !== 'board').map(boxOf);
   if (id === 'aquarium') for (const { x, z, w, d, h } of Object.values(AQUARIUM_TANK)) boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h });
   const result = { rooms, walls, doors, pieces, boxes, racks, ...freeSpots({ cx, cz, w, d, front, door, west, east, rooms, doors, walls, boxes, table: place.table }) };
+  if (!place.upper && result.desk !== result.bench) {
+    const { x, z } = result.desk;
+    boxes.push({ x0: x - .44, x1: x + .44, z0: z - .25, z1: z + .25, h: .82, communityDesk: true });
+  }
   made.set(id, result);
   return result;
 }
@@ -228,7 +232,18 @@ function freeSpots(home) {
     const list = [heart]; for (const cell of halls) if (list.length < 5 && list.every((one) => Math.hypot(one.x - cell.x, one.z - cell.z) > 1.3) && Math.hypot(heart.x - cell.x, heart.z - cell.z) < 7 && open(heart, cell)) list.push(cell);
     if (list.length > spots.length) spots = list; if (spots.length === 5) break;
   }
-  return { bench, locker, radio, spots };
+  const claimZ = table ? home.cz + home.door * (home.d / 2 - 3.5) : home.cz;
+  const clearOf = [...spots, bench, locker, radio, { x: cx, z: home.cz },
+    ...rooms.map((room) => ({ x: room.doorX + room.side * .95, z: room.doorZ }))].filter(Boolean);
+  const desk = cells.filter(({ x, z }) => empty(x, z, .46, .28) &&
+    Math.abs(x - cx) >= .85 && offDoor({ x, z }, 1.55) &&
+    clearOf.every((spot) => Math.hypot(x - spot.x, z - spot.z) > 1.35))
+    .sort((a, b) => Math.hypot(a.x - cx, a.z - claimZ) - Math.hypot(b.x - cx, b.z - claimZ))
+    .find(({ x, z }) => {
+      const block = { x0: x - .44, x1: x + .44, z0: z - .25, z1: z + .25 };
+      return squares(home, [...solid, block]).length >= cells.length - 1;
+    });
+  return { bench, locker, radio, desk: desk ?? bench, spots };
 }
 /** Everything in a building that can be searched, with a place to stand in front of it. */
 export const containers = (place) => layout(place).pieces.filter(({ type }) => FURNITURE[type].loot).map((piece) => ({ id: 'box-' + piece.id, x: piece.x + piece.face[0] * (piece.face[0] ? piece.sx : piece.sz) / 2, z: piece.z + piece.face[1] * piece.sz / 2, y: Math.min(1.35, piece.h * .7), site: place.id, room: piece.room, type: piece.type, name: FURNITURE[piece.type].name }));

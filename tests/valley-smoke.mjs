@@ -8,10 +8,11 @@ try {
   const at = (x, z, yaw = 0, press = null, frames = 1) => p.evaluate(([x, z, yaw, key, n]) => { for (let i = 0; i < n; i++) { Object.assign(DW.me, { x, z, yaw, pitch: 0, vx: 0, vz: 0, health: DW.me.most, infectedUntil: null }); if (key && !i) DW.input.pressed.add(key); DW.step(1 / 60); } return document.getElementById('ask').textContent; }, [x, z, yaw, press, frames]);
   await load('Community', 'New Save 1'); await p.getByRole('button', { name: 'Start Campaign' }).click(); await p.getByRole('button', { name: 'Skip Cutscene' }).click();
   // 1. the dead are aboard; once they are gone it can be your first base
-  await p.evaluate(() => DW.horde.clear()); assert.match(await at(6, 139.6, Math.PI, null, 2), /The Meridian Star.*Clear the infected.*rooms cleared/);
+  await p.evaluate(() => DW.horde.clear()); assert.doesNotMatch(await at(6, 139.6, Math.PI, null, 2), /Claim The Meridian Star/);
+  assert.match(await at(5.5, 150.5), /The Meridian Star.*Clear the infected.*Community Table/);
   const rooms = await p.evaluate(() => DW.horde.list.filter(({ siteId }) => siteId === 'yacht').map(({ roomId }) => roomId));
   assert.ok(rooms.length > 4); assert.equal(new Set(rooms).size, rooms.length);
-  await p.evaluate(() => { DW.horde.clear(); }); await at(6, 139.6, Math.PI, null, 2); assert.match(await at(6, 139.6, Math.PI), /Claim The Meridian Star/); await at(6, 139.6, Math.PI, 'use'); assert.match(await at(6, 139.6, Math.PI), /./);
+  await p.evaluate(() => { DW.horde.clear(); }); assert.match(await at(5.5, 150.5, 0, null, 2), /Claim The Meridian Star.*Community Table/); await at(5.5, 150.5, 0, 'use');
   assert.match(await p.locator('#destination').textContent(), /Fix the radio/);
   const kept = await p.evaluate(() => { const z = DW.spawnAt('walker', 0, 125, 9999); let inside = false; for (let i = 0; i < 60 * 25; i++) { Object.assign(DW.me, { x: 6, z: 152, vx: 0, vz: 0, health: DW.me.most, infectedUntil: null }); DW.step(1 / 60); inside ||= z.health > 0 && Math.abs(z.x - 6) < 31 && Math.abs(z.z - 150) < 8; } const near = Math.hypot(z.x - 6, z.z - 141); DW.horde.clear(); return { inside, near }; });
   assert.ok(!kept.inside, 'the doors keep the dead out'); await at(-2, 156, -.9); await shot('saloon');
@@ -32,7 +33,7 @@ try {
   assert.ok(await p.evaluate(() => new Set(DW.horde.list.filter(({ siteId }) => siteId === 'prison').map(({ roomId }) => roomId)).size >= 8)); await shot('prison');
   // 5. the map: the whole valley, then closer
   await p.evaluate(() => { DW.horde.clear(); DW.input.pressed.add('community'); DW.step(1 / 60); }); await p.getByRole('button', { name: 'Map', exact: true }).click(); const wide = await p.evaluate(() => document.getElementById('town-map').toDataURL().length); await p.getByRole('button', { name: 'Look closer' }).click(); assert.notEqual(await p.evaluate(() => document.getElementById('town-map').toDataURL().length), wide); await shot('map'); await p.getByRole('button', { name: 'Show the whole valley' }).click(); await p.locator('#resume').click();
-  await at(-160, 8); await p.evaluate(() => { DW.checkpoint?.(); }); await load('Community', 'Continue Save 1'); assert.ok(await p.evaluate(() => DW.builds().length) === 12); assert.match(await at(6, 139.6, Math.PI), /./); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('lost-hope.campaigns.v1')).slots[0].base), 'yacht'); // not the marker: that may point to somebody calling for help
+  await at(-160, 8); await p.evaluate(() => { DW.checkpoint?.(); }); await load('Community', 'Continue Save 1'); assert.ok(await p.evaluate(() => DW.builds().length) === 12); assert.doesNotMatch(await at(6, 139.6, Math.PI), /Manage Community/); assert.match(await at(5.5, 150.5, Math.PI / 2), /Manage Community.*The Meridian Star/); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('lost-hope.campaigns.v1')).slots[0].base), 'yacht'); // not the marker: that may point to somebody calling for help
   await p.setViewportSize({ width: 844, height: 390 }); await at(-24, 122, -2.5); await shot('small');
   assert.deepEqual(bad, []); console.log('Valley test passed', JSON.stringify(walked));
 } finally { await b.close(); s.closeAllConnections(); s.close(); }
