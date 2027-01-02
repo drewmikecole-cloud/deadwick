@@ -31,7 +31,7 @@ import { graveView } from './grave-view.js';
 import { BAGS, STORE, bagFrom, capacity, countIn, nameOf, packRows, packSlots, put, roomFor, shelfOf, slotsFor, stackOf, take, takeKind } from './storage.js';
 import { CAR_TYPES, DRIVE, carBoxes, drive, findCar, fromCar, gapTo, runs, toCar } from './cars.js';
 import { carView, lockerView } from './car-view.js';
-import { drawStorage } from './storage-page.js';
+import { drawStorage } from './storage-page.js?v=inventory';
 import { itemPictures } from './item-pictures.js';
 import { ALLY, COURAGE, PERSONAS, decide, isChild, line, preyOf, settleNature } from './natures.js';
 import { TALK, isWeapon, newNpc, wake as wakeNpc, witnessHurt, remember, packList, listing, count as npcHas } from './npc.js';
