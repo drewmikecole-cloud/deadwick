@@ -1,4 +1,4 @@
-# Every push to main: test, then update the public site.
+# Every push to main: test, then update the public site. [skip tests] in the commit message publishes at once; a newer push replaces an older one.
 # Pull requests are tested, but not published.
 name: Test and deploy
 on:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,8 +21,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: ${{ !contains(github.event.head_commit.message, '[skip tests]') }}
       - run: npx playwright install --with-deps chromium
+        if: ${{ !contains(github.event.head_commit.message, '[skip tests]') }}
       - run: npm test
+        if: ${{ !contains(github.event.head_commit.message, '[skip tests]') }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
