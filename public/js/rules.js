@@ -1,4 +1,5 @@
 // The rules of the game, without any graphics, so that they can be tested by themselves.
+import { nameFor } from './names.js';
 export const HALF = 36; // the town runs from -36 to 36 in x and z
 
 export const GUNS = {
@@ -52,7 +53,6 @@ export const TRAITS = [
   { name: 'Quick Hands', detail: '25% shorter reloads', reload: .75 },
   { name: 'Scavenger', detail: '+1 supply per cache opened', scavenging: 1 },
 ];
-const NAMES = ['Ari', 'Bea', 'Cal', 'Dara', 'Ellis', 'Fern', 'Inez', 'Jules', 'Kit', 'Lena', 'Milo', 'Noor', 'Owen', 'Ren', 'Sam', 'Tess'];
 export const SHELTERS = [
   { name: 'Shelter', cost: 0, beds: 5, detail: 'Room for 5 people' },
   { name: 'Infirmary', cost: 4, beds: 8, detail: 'Room for 8 people, and faster recovery at base' },
@@ -148,8 +148,7 @@ export function infectionTime(seconds) {
 }
 
 export function newSurvivor(roster, random = Math.random) {
-  const available = NAMES.filter((name) => !roster.some((member) => member.name === name));
-  const name = available[Math.floor(random() * available.length)] ?? `Survivor ${roster.length + 1}`;
+  const name = nameFor(null, roster.map((member) => member.name), random());
   const unused = TRAITS.filter((trait) => !roster.some((member) => member.health > 0 && member.trait === trait));
   const traitPool = unused.length ? unused : TRAITS;
   const trait = traitPool[Math.floor(random() * traitPool.length)];

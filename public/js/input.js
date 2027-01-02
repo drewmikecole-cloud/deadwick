@@ -1,16 +1,21 @@
 // Mouse and keyboard, a controller, or fingers on a phone: all end up as the same few wishes.
 const $ = (id) => document.getElementById(id);
+import { Bindings, RESERVED } from './bindings.js';
 export class Input {
   constructor(canvas) {
-    this.canvas = canvas; this.keys = new Set(); this.look = { x: 0, y: 0 }; this.pressed = new Set(); this.mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'; this.fire = this.aim = this.touchFire = this.padFire = this.padAim = false; this.stick = { x: 0, y: 0 }; this.pad = { x: 0, y: 0 }; this.old = []; this.on = false; this.speed = 1;
-    addEventListener('keydown', (e) => { if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return; if (e.repeat || (!this.on && e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(e.code))) return; this.mode = 'mouse'; this.keys.add(e.code); const a = { KeyR: 'reload', KeyE: 'use', KeyF: 'use', KeyQ: 'swap', KeyC: 'community', KeyT: 'squad', KeyG: 'order', KeyM: 'map', KeyB: 'build', Digit6: 'gun6', Digit7: 'gun7', Digit8: 'gun8', Digit9: 'gun9', Digit0: 'gun10', Minus: 'gun11', KeyX: 'retire', ArrowLeft: 'left', ArrowRight: 'right', Digit1: 'gun1', Digit2: 'gun2', Digit3: 'gun3', Digit4: 'gun4', Digit5: 'gun5', KeyV: 'melee', KeyZ: 'crouch', Space: 'jump', Escape: 'pause', KeyP: 'pause', Enter: 'start' }[e.code]; if (a) this.pressed.add(a); if (this.on && ['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
-    addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
-    canvas.addEventListener('mousedown', (e) => { if (!this.on) return; this.mode = 'mouse'; if (document.pointerLockElement !== canvas) this.lock(); if (e.button === 0) this.fire = true; if (e.button === 2) this.aim = true; });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; if (e.button === 2) this.aim = false; }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas = canvas; this.keys = new Set(); this.look = { x: 0, y: 0 }; this.pressed = new Set(); this.mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'; this.fire = this.aim = this.touchFire = this.padFire = this.padAim = false; this.stick = { x: 0, y: 0 }; this.pad = { x: 0, y: 0 }; this.old = []; this.on = false; this.speed = 1; this.bindings = new Bindings();
+    addEventListener('keydown', (e) => { if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return; if (e.repeat || (!this.on && e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(e.code))) return; this.mode = 'mouse'; this.press(e.code); if (this.on && (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code) || this.bindings.of(e.code) && !e.ctrlKey && !e.metaKey)) e.preventDefault(); });
+    addEventListener('keyup', (e) => this.lift(e.code)); addEventListener('blur', () => this.release());
+    canvas.addEventListener('mousedown', (e) => { if (!this.on) return; this.mode = 'mouse'; if (document.pointerLockElement !== canvas) this.lock(); this.press('Mouse' + e.button); if (e.button) e.preventDefault(); });
+    addEventListener('mouseup', (e) => { this.lift('Mouse' + e.button); if (this.on && e.button > 2) e.preventDefault(); }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.on && this.mode === 'mouse' && (document.pointerLockElement === canvas || e.buttons)) { this.look.x += Math.max(-150, Math.min(150, e.movementX)) * .0021; this.look.y += Math.max(-150, Math.min(150, e.movementY)) * .0021; } });
     canvas.addEventListener('wheel', (e) => { if (this.on) { this.pressed.add('swap'); e.preventDefault(); } }, { passive: false });
     this.touches();
   }
+  /** A key or mouse button goes down: it is held, and it may mean something by itself. */
+  press(code) { this.keys.add(code); const a = this.bindings.of(code) ?? RESERVED[code]; if (a === 'fire') { if (this.on) this.fire = true; } else if (a === 'aim') { if (this.on) this.aim = true; } else if (a) this.pressed.add(a); }
+  lift(code) { this.keys.delete(code); const a = this.bindings.of(code); if (a === 'fire') this.fire = false; if (a === 'aim') this.aim = false; }
+  holds(id) { return this.bindings.keys[id].some((code) => this.keys.has(code)); }
   lock() { try { this.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not allowed here: dragging looks round */ } }
   release() { this.keys.clear(); this.fire = this.aim = this.touchFire = false; this.stick.x = this.stick.y = 0; }
   touches() {
@@ -29,7 +34,7 @@ export class Input {
   }
   /** What you want this moment. Looks and presses are handed out once. */
   read(dt) {
-    this.gamepad(dt); const k = (...c) => c.some((x) => this.keys.has(x)) ? 1 : 0; let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x + this.pad.x, y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + this.stick.y + this.pad.y; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    const w = { x, y, look: { ...this.look }, fire: this.fire || this.touchFire || this.padFire, aim: this.aim || this.padAim, run: !!k('ShiftLeft', 'ShiftRight') || !!this.run && this.mode === 'pad' || this.mode === 'touch' && this.stick.y < -.93, did: this.pressed }; this.pressed = new Set(); this.look.x = this.look.y = 0; return w;
+    this.gamepad(dt); const k = (id, arrow) => this.holds(id) || this.keys.has(arrow) ? 1 : 0; let x = k('strafeRight', 'ArrowRight') - k('strafeLeft', 'ArrowLeft') + this.stick.x + this.pad.x, y = k('back', 'ArrowDown') - k('forward', 'ArrowUp') + this.stick.y + this.pad.y; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    const w = { x, y, look: { ...this.look }, fire: this.fire || this.touchFire || this.padFire, aim: this.aim || this.padAim, run: this.holds('run') || !!this.run && this.mode === 'pad' || this.mode === 'touch' && this.stick.y < -.93, did: this.pressed }; this.pressed = new Set(); this.look.x = this.look.y = 0; return w;
   }
 }

@@ -71,7 +71,7 @@ export function drawCommunity({ roster, active, supplies, base, level, looted, t
       ${place !== base && claims.has(place.id) ? `<button data-release="${place.id}" aria-label="Release ${place.name}">Release</button>` : ''}</div></div>`;
   }).join('');
   if (campaign) {
-    $('crafting-help').textContent = atTable ? 'Break down what you found into materials, then craft with them or build around your base with B.' : 'Return to the crafting table to break things down and craft.';
+    $('crafting-help').textContent = atTable ? 'Break down what you found into materials, then craft with them or build around your base in building mode.' : 'Return to the crafting table to break things down and craft.';
     if (atTable && base) $('crafting-help').textContent += ' What is in your locker counts too.';
     $('materials').innerHTML = `${Object.entries(MATERIALS).map(([id, name]) => `<span><b>${stock[id]}</b> ${name}</span>`).join('')}<span><b>${supplies}</b> Supplies</span>`;
     $('crafting-actions').innerHTML = `<div class="community-section"><h3>Pack</h3>

@@ -11,4 +11,5 @@ Static browser game in `public/`, without a build step. Published by GitHub Page
 - Zombies are drawn with one InstancedMesh per body part. Keep it so; a mesh per zombie is too slow on a phone.
 - After changing the map, run the rules test: it checks that the dead can reach you and you can reach every shop.
 - Run `npm test` before pushing. Look at anything visual at 1280x720 and 844x390 too.
+- Keys go through `bindings.js`; write `keyOf(action)` in prompts, never a fixed letter. Storage key: `deadwick.keys`.
 - `window.DW` is a small test hook, used by `tests/smoke.mjs`.

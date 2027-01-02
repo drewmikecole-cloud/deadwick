@@ -64,7 +64,8 @@ There is no build step; `public/` is the whole site.
 | `kit.js`, `town.js` | Shapes and materials, and the town built from them |
 | `zombies.js`, `arms.js` | The dead, and the guns in your hands |
 | `humans.js`, `characters.js` | People: the baked bodies and faces, and one dressed, moving person |
-| `sound.js`, `input.js` | Sounds, and keyboard, mouse, controller and touch |
+| `sound.js`, `input.js`, `bindings.js` | Sounds; keyboard, mouse, controller and touch; and which key does what, changeable in Settings |
+| `names.js` | What people are called; no name comes back within one campaign |
 | `main.js` | The game itself |
 | `npc.js` | NPC personalities, needs and memories, and the rules for deals, threats and recruiting |
 | `mind.js`, `talk.js` | The built-in replies, and the conversation screen |

@@ -252,7 +252,8 @@ try {
   const orders = await campaign.evaluate(() => {
     const frames = (count, hold) => { for (let i = 0; i < count; i++) { if (hold) { Object.assign(DW.me, hold, { vx: 0, vz: 0 }); DW.horde.clear(); } DW.step(1 / 60); } }, out = {};
     const [mate] = DW.squad(), ask = () => document.getElementById('ask').textContent;
-    const face = () => { const p = DW.squad()[0]; Object.assign(DW.me, { x: p.x, z: p.z + 1.5, yaw: 0, vx: 0, vz: 0 }); };
+    const beside = () => { const p = DW.squad()[0]; Object.assign(DW.me, { x: p.x, z: p.z + 1.5, yaw: 0, vx: 0, vz: 0 }); };
+    const face = () => { for (let i = 0; i < 60; i++) { beside(); frames(1); if (/Talk to/.test(ask())) break; frames(20); } beside(); }; // people walk about at home, also past the table
     face(); frames(1); out.ask = ask(); DW.input.pressed.add('use'); frames(1);
     const order = document.getElementById('talk-order');
     out.follow = order.textContent;

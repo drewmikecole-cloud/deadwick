@@ -2,6 +2,7 @@
 // can only propose; everything below decides, from real inventories, faction rules and memories.
 import { GUNS, roll, factionStanding } from './rules.js';
 import { TROUBLE } from './encounters.js';
+import { nameFor } from './names.js';
 import { CHILD, COURAGE, PERSONAS, isChild, settleNature } from './natures.js';
 
 /** Everything that can change hands. worth is a rough price; needs and personality bend it. */
@@ -35,7 +36,6 @@ export const spare = (npc, item) => npc.keeps.includes(item) ? 0 : count(npc, it
 export const packList = (holder) => Object.keys(ITEMS).map((item) => ({ item, qty: holder(item) })).filter(({ qty }) => qty > 0);
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 
-const NAMES = ['Abel', 'Brook', 'Corin', 'Dov', 'Edda', 'Farrow', 'Greer', 'Hollis', 'Ines', 'Joss', 'Kestrel', 'Lowe', 'Marlo', 'Nessa', 'Orrin', 'Petra', 'Quill', 'Rhoda', 'Silas', 'Tamsin', 'Vesper', 'Wyatt', 'Yara', 'Zeb'];
 const TRAITS = {
   nerve: ['jumpy', 'steady'], greed: ['easy about prices', 'sharp with a bargain'], warmth: ['gruff', 'kind'], pride: ['modest', 'proud'], loyalty: ['out for themselves', 'loyal'],
 };
@@ -46,7 +46,6 @@ export function newNpc(seed, id, { role = 'survivor', faction = null, stationed 
   const nature = Object.fromEntries(Object.keys(TRAITS).map((name) => [name, +r(name).toFixed(2)]));
   if (stationed) nature.loyalty = Math.max(.75, nature.loyalty);
   if (role === 'trader') nature.greed = Math.max(.35, nature.greed);
-  const free = NAMES.filter((name) => !taken.includes(name));
   const need = pick('need', role === 'trader' ? ['food', 'food', 'medicine', 'metal'] : role === 'guard' ? ['food', 'medicine', 'supplies'] : ['medicine', 'food', 'ammo']);
   const items = role === 'trader' ? { ammo: 3 + Math.floor(r('ammo') * 3), hardware: 2, supplies: 1 + Math.floor(r('supplies') * 3), [pick('ware', ['pistol', 'crossbow', 'shotgun', 'medicine'])]: 1 }
     : role === 'guard' ? { pistol: 1, ammo: 2 + Math.floor(r('ammo') * 2), food: 1 } : { metal: 2, sticks: 3, [pick('melee', ['bat', 'machete', 'crowbar'])]: 1 };
@@ -54,7 +53,7 @@ export function newNpc(seed, id, { role = 'survivor', faction = null, stationed 
   const child = role === 'survivor' && !stationed && id !== 'loner' && r('child') < childOdds;
   if (child) { nature.nerve = .15; nature.pride = .2; nature.greed = .2; for (const item of Object.keys(items)) if (isWeapon(item)) delete items[item]; }
   const npc = {
-    id, name: pick('name', free.length ? free : NAMES), role, faction, stationed, nature,
+    id, name: nameFor(given.look?.sex ?? Math.floor(r('sex') * 2), taken, r('name')), role, faction, stationed, nature,
     look: Object.fromEntries([['skin', 4], ['hair', 5], ['outfit', 5], ['garment', 3], ['body', 3], ['face', 3], ['hairStyle', 7], ['gear', 3], ['sex', 2], ['age', 3], ['beard', 3], ['unique', 1e6]].map(([part, n]) => [part, Math.floor(r(part) * n)])),
     rep: 0, items, keeps: role === 'guard' ? ['pistol'] : [], needs: [{ item: need, qty: need === 'medicine' ? 1 : 2, why: WHY[need] }],
     memories: [], lines: [], offer: null, met: 0, seen: day, favorDay: 0, dealDay: 0, awayUntil: 0, gone: false, ...given,

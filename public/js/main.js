@@ -5,6 +5,7 @@ import { solids as townSolids, SHOPS, SPAWNS, BASES, SAFEHOUSES, doorways, CACHE
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
+import { ACTIONS, keyName } from './bindings.js';
 import { Input } from './input.js';
 import { wake, play, engine, mute, isMuted, rest, score } from './sound.js';
 import { distanceTo, drawCommunity, siteMarkers, wearName } from './community.js';
@@ -53,7 +54,7 @@ const town = buildTown(scene, { low: touch }), roundSolids = townSolids(), round
 let solids = roundSolids, field = roundField, campaignTerrain = null;
 let homeField = null; // the way to your base, for people sent back to it
 let barred = solids, doors = [];
-const horde = new Zombies(scene, touch ? 46 : 76, touch), arms = new Arms(), input = new Input($('view'));
+const horde = new Zombies(scene, touch ? 46 : 76, touch), arms = new Arms(), input = new Input($('view')), keyOf = (id) => input.bindings.label(id);
 const torch = new T.SpotLight('#fff0cf', 22, 42, .56, .75, .85); scene.add(torch, torch.target); const burst = new T.PointLight('#ffb35a', 0, 15, 1.6); scene.add(burst);
 const save = { get best() { try { return JSON.parse(localStorage.getItem('deadwick.best')) || null; } catch { return null; } }, set best(v) { try { localStorage.setItem('deadwick.best', JSON.stringify(v)); } catch { /* no storage */ } } };
 const updateMarkers = siteMarkers(scene);
@@ -82,6 +83,9 @@ let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, 
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
 let relationships = {}, travelTime = 0;
 const sharedFights = new WeakMap();
+let usedNames = new Set();
+/** Every name somebody in this campaign has had, also of those who left or died. */
+const names_ = () => { for (const { name } of [...npcs, ...roster, ...obituaries]) usedNames.add(name); return usedNames; };
 const relationTo = (person) => relationship(relationships, roster[active], person);
 function fought(zombie, member) {
   if (campaignSlot === null) return;
@@ -522,7 +526,7 @@ function packStep(dt) {
     if (pack.left.length && (pack.fill = (pack.fill ?? 0) - dt) <= 0) { pack.fill = 1; fillPack(pack); }
     if (them.filter((z) => distanceTo(z, pack.points[pack.at]) < PACK.arrive).length > them.length * .35) pack.at++;
     if (close < 60 && (pack.moan -= dt) <= 0) { pack.moan = 5 + Math.random() * 4; play('herd', panTo(pack.x, pack.z)); }
-    if (!pack.told && close < PACK.warn) { pack.told = true; say(pack.kind === 'horde' ? 'A horde is coming' : 'A swarm is coming', `${them.length + pack.left.length} of them from the ${compass(pack)}. ${input.mode === 'mouse' ? 'Crouch with Z' : 'Crouch'}, stay quiet and let them pass`); play('herd', panTo(pack.x, pack.z)); }
+    if (!pack.told && close < PACK.warn) { pack.told = true; say(pack.kind === 'horde' ? 'A horde is coming' : 'A swarm is coming', `${them.length + pack.left.length} of them from the ${compass(pack)}. ${input.mode === 'mouse' ? `Crouch with ${keyOf('crouch')}` : 'Crouch'}, stay quiet and let them pass`); play('herd', panTo(pack.x, pack.z)); }
     if (pack.at < pack.points.length && elapsed < pack.until && (them.length || pack.left.length)) continue;
     // gone into the fog again; whoever is still after you stays
     vanish((z) => z.pack === pack.id && z.health > 0 && distanceTo(z, me) > 55 && !(z.alertUntil > time)); for (const z of horde.list) if (z.pack === pack.id) z.pack = null;
@@ -759,7 +763,7 @@ const placeFounders = () => others().forEach((member, i) => Object.assign(member
 function populate() {
   npcs = []; traders = [];
   if (campaignSlot === null) return;
-  const add = (id, given) => npcs.push(newNpc(seed, id, { taken: [...npcs, ...roster].map(({ name }) => name), ...given }));
+  const add = (id, given) => { npcs.push(newNpc(seed, id, { taken: names_(), ...given })); names_(); }
   for (const { id, role, faction = null, x, z } of STRANGERS) add(id, { role, faction, x, z });
   for (const person of factions.people) add(person.id, { role: person.id === 'exchange-1' ? 'trader' : 'guard', faction: person.group.site.id, stationed: true, look: person.look });
 }
@@ -921,10 +925,10 @@ function encounter_({ over = false, kind = null } = {}) {
   const child = Math.random() < RESCUE.childOdds && kind !== 'siege', trouble = kind ?? pickTrouble(child, over), spot = over ? place && indoorSpot(place, trouble) : streetSpot(me, { solids, field: campaignTerrain.field, buildings: [...BUILDINGS, ...SAFEHOUSES], avoid: [...bodies(), ...(base ? [{ x: base.cx, z: base.cz }] : [])] });
   if (!spot) return null;
   const gift = [['food', 2], ['bandage', 2], ['ammo', 1], ['parts', 3], ['cloth', 3], ['snack', 3]][Math.floor(Math.random() * 6)], needs = { wounded: [{ item: 'medicine', qty: 1, why: 'is bleeding' }], hungry: [{ item: 'food', qty: 2, why: 'has not eaten in days' }] }[trouble] ?? [];
-  const npc = newNpc(seed, id, { taken: [...npcs, ...roster].map(({ name }) => name), day: clock.day, childOdds: child ? 1 : 0, x: spot.x, z: spot.z, needs });
+  const npc = newNpc(seed, id, { taken: names_(), day: clock.day, childOdds: child ? 1 : 0, x: spot.x, z: spot.z, needs });
   npc.items[gift[0]] = (npc.items[gift[0]] ?? 0) + gift[1];
   npc.call = { kind: trouble, over, site: place?.id ?? null, heard: false, awake: false, helped: false, until: elapsed + (over ? RESCUE.wait : RESCUE.stay), clue: over ? directions(place, spot.room, BUILDINGS) : '' };
-  npcs.push(npc); strangers.push(embody(npc));
+  npcs.push(npc); names_(); strangers.push(embody(npc));
   return npc;
 }
 function heard(npc) {
@@ -999,7 +1003,7 @@ function lookAround() {
 }
 /** Every faction still standing, and the ground it holds. */
 const heldGround = () => factions.groups.filter(({ people }) => people.some(({ health }) => health > 0)).map((group) => ({ relation: relationOf(group), name: group.site.name, post: group.post, spot: group.post ? { x: group.post.cx, z: group.post.cz } : group.site, reach: group.post ? Math.hypot(group.post.w, group.post.d) / 2 + 9 : 11 }));
-function unlockMap() { say('City map unlocked', input.mode === 'mouse' ? 'Press M to see the city and who holds it' : 'See the city and who holds it in the Community menu'); }
+function unlockMap() { say('City map unlocked', input.mode === 'mouse' ? `Press ${keyOf('map')} to see the city and who holds it` : 'See the city and who holds it in the Community menu'); }
 let lookAt_ = 0, mapWhole = true;
 $('map-zoom').onclick = () => { mapWhole = !mapWhole; refreshMap(); };
 function refreshMap() {
@@ -1129,10 +1133,10 @@ function buildStep(dt, w) {
   if (did('use') && ahead && ahead.health < PIECES[ahead.type].health) mend(ahead);
   const state_ = planned?.why ? 'bad' : planned && planned.payable.length < planned.pieces.length && (building.type !== 'ring' || !planned.payable.length) ? 'short' : 'good';
   if (planned) planned.state = state_;
-  const piece = PIECES[building.type], touchy = input.mode === 'touch', pad = input.mode === 'pad', keys = touchy ? '' : pad ? ' · RT build · X turn · RB next · D-pad down to stop' : ' · Click build · R turn · X take down · B stop';
+  const piece = PIECES[building.type], touchy = input.mode === 'touch', pad = input.mode === 'pad', keys = touchy ? '' : pad ? ' · RT build · X turn · RB next · D-pad down to stop' : ` · ${keyOf('fire') === 'Left click' ? 'Click' : keyOf('fire')} build · ${keyOf('reload')} turn · ${keyOf('retire')} take down · ${keyOf('build')} stop`;
   const tip = planned?.why ?? (state_ === 'short' ? 'Not enough materials' : building.type === 'ring' ? `${planned?.payable.length ?? 0} of ${planned?.pieces.length ?? 0} walls can be paid for` : piece.detail ?? piece.name), cost = (type) => type === 'ring' ? '2 wood a wall' : Object.entries(type === 'hut' ? { wood: 20, metal: 1 } : PIECES[type].cost).map(([id, n]) => `${n} ${id}`).join(', ');
   $('build-bar').hidden = false;
-  set('build-bar', `<div class="tip ${state_}">${tip}${ahead ? ` · ${PIECES[ahead.type].name} ${Math.ceil(ahead.health / PIECES[ahead.type].health * 100)}%${ahead.health < PIECES[ahead.type].health && !touchy ? ' · E mend' : ''}` : ''}${keys}</div><div class="row">${kinds.map((type, i) => `<button type="button" data-piece="${type}" class="${type === building.type ? 'on' : ''} ${affords(type === 'ring' ? { wood: 2 } : type === 'hut' ? { wood: 20, metal: 1 } : PIECES[type].cost, materials) ? '' : 'poor'}"><kbd>${i === 10 ? '-' : (i + 1) % 10}</kbd>${PIECES[type].name}<small>${cost(type)}</small></button>`).join('')}</div><div class="have">${['wood', 'metal', 'sticks', 'cloth', 'parts'].map((id) => `${materials[id]} ${id}`).join(' · ')}</div>`);
+  set('build-bar', `<div class="tip ${state_}">${tip}${ahead ? ` · ${PIECES[ahead.type].name} ${Math.ceil(ahead.health / PIECES[ahead.type].health * 100)}%${ahead.health < PIECES[ahead.type].health && !touchy ? ` · ${keyOf('use')} mend` : ''}` : ''}${keys}</div><div class="row">${kinds.map((type, i) => `<button type="button" data-piece="${type}" class="${type === building.type ? 'on' : ''} ${affords(type === 'ring' ? { wood: 2 } : type === 'hut' ? { wood: 20, metal: 1 } : PIECES[type].cost, materials) ? '' : 'poor'}"><kbd>${i === 10 ? '-' : (i + 1) % 10}</kbd>${PIECES[type].name}<small>${cost(type)}</small></button>`).join('')}</div><div class="have">${['wood', 'metal', 'sticks', 'cloth', 'parts'].map((id) => `${materials[id]} ${id}`).join(' · ')}</div>`);
 }
 $('build-bar').addEventListener('pointerdown', (event) => { const type = event.target.closest('[data-piece]')?.dataset.piece; if (type && building) { event.preventDefault(); building.type = type; } });
 /** Is something that was built in between? */
@@ -1241,7 +1245,7 @@ function enterCar(car) {
   riders = helpers().filter((member) => distanceTo(member, me) < DRIVE.rides).sort((a, b) => distanceTo(a, me) - distanceTo(b, me)).slice(0, CAR_TYPES[car.type].seats - 1);
   layCars(); secureBase(); body.classList.add('driving'); play('start');
   me.crouched = false; noise('engine', car); engineAt = time + 1;
-  say(carName(car), input.mode === 'touch' ? '' : 'W and S to drive, A and D to steer, Space to brake, E to get out');
+  say(carName(car), input.mode === 'touch' ? '' : `${keyOf('forward')} and ${keyOf('back')} to drive, ${keyOf('strafeLeft')} and ${keyOf('strafeRight')} to steer, ${keyOf('jump')} to brake, ${keyOf('use')} to get out`);
 }
 function leaveCar() {
   const car = driving; if (!car) return;
@@ -1259,7 +1263,7 @@ function dent(car, harm_) {
 }
 function driveStep(dt, w) {
   const car = driving, near = barred.filter((s) => s.x0 < car.x + 6 && s.x1 > car.x - 6 && s.z0 < car.z + 6 && s.z1 > car.z - 6), had = car.fuel;
-  const from = { x: car.x, z: car.z }, hit = drive(car, { gas: -w.y, steer: w.x, brake: input.keys.has('Space') || w.did.has('jump') }, dt, Object.assign(near, { half: barred.half }));
+  const from = { x: car.x, z: car.z }, hit = drive(car, { gas: -w.y, steer: w.x, brake: input.holds('jump') || w.did.has('jump') }, dt, Object.assign(near, { half: barred.half }));
   car.rolled = (car.rolled ?? 0) + car.v * dt;
   if (hit > DRIVE.crash) { dent(car, (hit - DRIVE.crash) * 3.2 + 3); noise('crash', car); play('crash'); }
   if (runs(car) && time >= engineAt) { engineAt = time + .9; noise('engine', car); }
@@ -1290,7 +1294,7 @@ function driveStep(dt, w) {
   animateDoors(dt);
   graveStep(dt, { x: 0, y: 0 });
   engine(runs(car) ? car.v : null);
-  const why = car.health <= 0 ? 'Broken down · ' : car.fuel <= 0 ? 'Out of gas · ' : '', key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
+  const why = car.health <= 0 ? 'Broken down · ' : car.fuel <= 0 ? 'Out of gas · ' : '', key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : `${escapeText(keyOf('use'))} · `;
   set('ask', fast < 3 || why ? `${key}${why}Get out of the ${carName(car).toLowerCase()}` : ''); $('ask').className = fast < 3 || why ? 'on' : '';
   const button = document.querySelector('[data-do=use]'); button.hidden = fast >= 3 && !why; if (button.textContent !== 'Get out') button.textContent = 'Get out';
   // looking around: the camera swings back behind the car once it moves
@@ -1372,7 +1376,7 @@ function accessJob(facing) {
     }
     if (locked && doorways(house).some((door) => nearby(door))) {
       const canOpen = hasKey(found, id) || insideBuilding(house, me);
-      return { prompt: canOpen ? `Unlock ${house.name}` : `${house.name} locked · ${cover ? cover === 'rug' ? 'Check the doormat or side window' : 'Check the loose rock or side window' : 'Try the side window'} · ${input.mode === 'mouse' ? 'V to force door' : 'Melee to force door'}`,
+      return { prompt: canOpen ? `Unlock ${house.name}` : `${house.name} locked · ${cover ? cover === 'rug' ? 'Check the doormat or side window' : 'Check the loose rock or side window' : 'Try the side window'} · ${input.mode === 'mouse' ? `${keyOf('melee')} to force door` : 'Melee to force door'}`,
         action: 'Unlock', blocked: !canOpen, run() {
           found.add('unlocked:' + id); secureBase(); say('House unlocked', house.name); play('safe');
         } };
@@ -1422,7 +1426,7 @@ function snapshot() {
     roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own, x, z, yaw: me.yaw } : member),
     cars: cars.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, fuel: car.fuel, health: car.health, trunk: car.trunk, known: car.known })), locker, leftovers,
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
-    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, coastalExpansion: true, relationships, forcedDoors,
+    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, coastalExpansion: true, usedNames: [...names_()], relationships, forcedDoors,
     materials, gathered, felled: [...felled], seed, found: [...found], obituaries, npcs, builds, built, nextMeeting, nextCall, callCount, remains: remains.map((one) => one.state === 'carried' ? { ...one, state: 'body', x: me.x, z: me.z } : one),
     radioFixed, gates, doorPositions, sieges, packs, demand, nextTribute, nextSiege: Number.isFinite(nextSiege) ? nextSiege : null, nextPack: Object.fromEntries(Object.entries(nextPack).map(([kind, at]) => [kind, Number.isFinite(at) ? at : null])),
     siege: siege && { phase: siege.phase, until: siege.until, left: siege.left, size: siege.size, before: siege.before, inside: siege.inside },
@@ -1450,7 +1454,7 @@ function attachTurned(zombie, look) {
 function restore(data) {
   demand = data.demand ?? null;
   nextTribute = data.nextTribute ?? null;
-  relationships = data.relationships ?? {};
+  relationships = data.relationships ?? {}; usedNames = new Set(data.usedNames ?? [...(data.npcs ?? []), ...(data.obituaries ?? [])].map(({ name }) => name));
   forcedDoors = data.forcedDoors ?? {};
   doorPositions = data.doorPositions ?? {};
   ({ active, supplies, level, elapsed, leader, encounter } = data);
@@ -1895,7 +1899,7 @@ $('community-panel').addEventListener('click', (event) => {
       play('buy');
     } else if (manage === 'recruit' && livingCount() < beds() && supplies >= COMMUNITY.recruitCost) {
       supplies -= COMMUNITY.recruitCost;
-      const member = campaignSlot === null ? newSurvivor(roster) : profile(roster);
+      const member = campaignSlot === null ? newSurvivor(roster) : profile(roster, [...names_()]);
       member.record = { kills: 0, heads: 0, since: clock.day };
       strapOn(member); roster.push(member);
       if (campaignSlot !== null) Object.assign(member, spotFor(member), { yaw: 0, order: 'base' });
@@ -1911,7 +1915,7 @@ $('community-panel').addEventListener('click', (event) => {
 });
 
 function menuText() {
-  const best = save.best; $('sound').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`; $('play-label').textContent = state === 'paused' ? 'Go on' : state === 'over' ? 'Try again' : 'Waves Mode';
+  const best = save.best; $('sound').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`; $('play-label').textContent = state === 'paused' ? 'Resume' : state === 'over' ? 'Try again' : 'Waves Mode';
   $('waves-description').hidden = state !== 'menu';
   $('campaign-open').hidden = state !== 'menu';
   $('over-obituary').hidden = state !== 'over' || campaignSlot === null || !obituaries.length;
@@ -1921,12 +1925,13 @@ function menuText() {
   $('lead').hidden = state === 'menu';
   $('lead').textContent = state === 'over' ? `Your last survivor fell on ${campaignSlot === null ? `wave ${n}` : `day ${clock.day}`}. The squad took down ${me.kills} zombies.` : state === 'paused' ? `${livingCount()} survivors · ${base?.name ?? 'No base claimed'}` : '';
   $('score').textContent = best ? `Best: wave ${best.wave}, ${best.kills} zombies` : '';
-  $('how').innerHTML = input.mode === 'touch' ? 'Left thumb walks, right thumb looks. Push the stick up to run. Open <b>Squad</b> to switch survivors or give orders, and <b>Community</b> to manage your base.' : input.mode === 'pad' ? 'Sticks walk and look. <b>RT</b> fire, <b>LT</b> aim, <b>X</b> reload, <b>Y</b> swap guns, <b>B</b> interact, <b>Left-stick click</b> run, <b>LB</b> melee, <b>Right-stick click</b> crouch, <b>View / Select</b> camp, <b>D-pad left</b> survivors. In Community, use the <b>D-pad</b> and <b>A</b>.' : '<b>W A S D</b> walk, <b>Shift</b> run, <b>mouse</b> look and fire, <b>right button</b> aim, <b>R</b> reload, <b>Q</b> or <b>1–5</b> swap weapons, <b>V</b> melee, <b>Z</b> crouch, <b>E</b> interact, <b>B</b> build around your base, <b>T</b> survivors, <b>C</b> camp, <b>Esc</b> pause.';
+  $('how').innerHTML = input.mode === 'touch' ? 'Left thumb walks, right thumb looks. Push the stick up to run. Open <b>Squad</b> to switch survivors or give orders, and <b>Community</b> to manage your base.' : input.mode === 'pad' ? 'Sticks walk and look. <b>RT</b> fire, <b>LT</b> aim, <b>X</b> reload, <b>Y</b> swap guns, <b>B</b> interact, <b>Left-stick click</b> run, <b>LB</b> melee, <b>Right-stick click</b> crouch, <b>View / Select</b> camp, <b>D-pad left</b> survivors. In Community, use the <b>D-pad</b> and <b>A</b>.' : 'The <b>mouse</b> looks around. <b>1–5</b> or the <b>wheel</b> also change weapons, the <b>arrow keys</b> also walk, and <b>Esc</b> always pauses. Click a key below to change it.';
+  $('bindings').hidden = input.mode === 'touch' || input.mode === 'pad';
 }
 function begin(crew) {
   me.upper = null; stairTravel = null;
   demand = null; nextTribute = null; $('tribute-dialog').hidden = true;
-  relationships = {}; travelTime = 0;
+  relationships = {}; travelTime = 0; usedNames = new Set();
   forcedDoors = {}; lastNoise = null; me.crouched = false; me.crouchHeight = 0;
   horde.clear();
   if (driving) engine(null);
@@ -1997,11 +2002,33 @@ function go() { if (state === 'over' && campaignSlot !== null) return; wake(); r
 function stop() { if (state !== 'play') return; checkpoint(); enter('paused'); menuText(); rest(true); }
 $('play').onclick = go; $('sound').onclick = () => { wake(); mute(!isMuted()); menuText(); };
 function showSettings(open) {
+  choosing = null; if (open) { menuText(); drawBindings(); }
   $('settings-panel').hidden = !open;
   $('settings-open').setAttribute('aria-expanded', open);
   $('menu').querySelector('.menu-actions').hidden = open;
   (open ? $('sound') : $('settings-open')).focus();
 }
+// ---- your own keys
+let choosing = null; // the action waiting for a key
+function drawBindings(note = '') {
+  $('bind-list').innerHTML = Object.entries(ACTIONS).map(([id, [name]]) => `<div><span>${name}</span><button type="button" data-bind="${id}" aria-label="${name}: ${escapeText(keyOf(id))}" class="${choosing === id ? 'waiting' : ''}">${choosing === id ? 'Press a key…' : escapeText(keyOf(id))}</button></div>`).join('');
+  $('bind-note').textContent = choosing ? 'Press a key or mouse button. Esc cancels.' : note;
+  for (const key of document.querySelectorAll('kbd[data-key]')) key.textContent = keyOf(key.dataset.key);
+}
+function chooseKey(code) {
+  const id = choosing; choosing = null; let note = '';
+  if (code !== 'Escape') { const { ok, other } = input.bindings.set(id, code); note = !ok ? `${keyName(code)} cannot be changed.` : other ? `${ACTIONS[id][0]} is now ${keyOf(id)}. ${ACTIONS[other][0]} moved to ${keyOf(other)}.` : `${ACTIONS[id][0]} is now ${keyOf(id)}.`; }
+  input.release(); input.pressed.clear(); drawBindings(note); $('bind-list').querySelector(`[data-bind="${id}"]`).focus();
+}
+$('bind-list').addEventListener('click', (event) => { const id = event.target.closest('[data-bind]')?.dataset.bind; if (!id || choosing) return; choosing = id; drawBindings(); $('bind-list').querySelector(`[data-bind="${id}"]`).focus({ preventScroll: true }); });
+$('bind-reset').onclick = () => { choosing = null; input.bindings.reset(); drawBindings('All keys are back to normal.'); };
+drawBindings(); // the keys named in the menus
+// while a key is being chosen, nothing else hears it
+addEventListener('keydown', (event) => { if (!choosing) return; event.preventDefault(); event.stopImmediatePropagation(); if (!event.repeat) chooseKey(event.code); }, true);
+addEventListener('mousedown', (event) => { if (!choosing) return; event.preventDefault(); event.stopImmediatePropagation(); chooseKey('Mouse' + event.button);
+  const swallow = (click) => { click.preventDefault(); click.stopImmediatePropagation(); }; addEventListener('click', swallow, true); addEventListener('mouseup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true }); // this click chose a key, and does nothing else
+}, true);
+addEventListener('contextmenu', (event) => { if (!$('settings-panel').hidden) event.preventDefault(); });
 $('settings-open').onclick = () => showSettings(true);
 $('settings-back').onclick = () => showSettings(false);
 $('menu').addEventListener('keydown', (event) => {
@@ -2392,7 +2419,7 @@ function interact(use) {
   const strangersNear = campaign ? bodies().filter((body) => !body.parley).map((body) => ({ body, d: distanceTo(me, body), at: facing(body) })) : [];
   const stranger = strangersNear.filter(({ d, at }) => d < TALK.range && at > .8).sort((a, b) => a.d - b.d)[0]?.body;
   const hail = !stranger && strangersNear.filter(({ body, d, at }) => body.group && d < TALK.hail && at > .985 && factionStanding(body.group.trust) === 'Hostile').sort((a, b) => a.d - b.d)[0]?.body;
-  const key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : 'E · ';
+  const key = input.mode === 'touch' ? '' : input.mode === 'pad' ? 'B · ' : `${escapeText(keyOf('use'))} · `;
   let prompt = '', action = 'Use', blocked = false;
   const radio = campaign && base && radioPosition(base), atRadio = radio && inBase(me) && distanceTo(me, radio) < 1.9 && (facing(radio) > .45 || distanceTo(me, radio) < .8), toMend = campaign ? doorToMend() : -1;
   const loose = campaign && (indoors ? SITE_LOOT.get(indoors.id) : SHORE_LOOT)
@@ -2472,7 +2499,7 @@ function interact(use) {
     const plot = plotAhead();
     if (digging) { prompt = `Digging a grave for ${escapeText(load.name)} <b>${Math.round((1 - digging.left / GRAVE.dig) * 100)}%</b>`; blocked = true; } else {
       blocked = !materials.shovel || !!plot.why;
-      prompt = `${!materials.shovel ? 'You need a shovel to dig a grave' : plot.why ?? `Bury ${escapeText(load.name)} ${plot.open ? 'in the open grave' : 'here'}`}${input.mode === 'touch' ? '' : input.mode === 'pad' ? ' · X put down' : ' · X Put down'}`;
+      prompt = `${!materials.shovel ? 'You need a shovel to dig a grave' : plot.why ?? `Bury ${escapeText(load.name)} ${plot.open ? 'in the open grave' : 'here'}`}${input.mode === 'touch' ? '' : input.mode === 'pad' ? ' · X put down' : ` · ${keyOf('retire')} Put down`}`;
       action = 'Bury';
       if (use && !blocked) digging = { one: load, plot, left: plot.open ? GRAVE.dig / 2 : GRAVE.dig };
     }
@@ -2496,7 +2523,7 @@ function interact(use) {
     if (use && !blocked) { if (fix) rescued(npc); else { talkTo(stranger); return; } }
   } else if (stranger && mindOf(stranger).call?.helped) {
     const npc = mindOf(stranger), full = livingCount() >= beds();
-    prompt = `${full ? `No room for ${escapeText(npc.name)}` : `Recruit ${escapeText(npc.name)}`} <b>${livingCount()}/${beds()} members</b>${input.mode === 'touch' ? '' : ' · X Talk'}`;
+    prompt = `${full ? `No room for ${escapeText(npc.name)}` : `Recruit ${escapeText(npc.name)}`} <b>${livingCount()}/${beds()} members</b>${input.mode === 'touch' ? '' : ` · ${input.mode === 'pad' ? 'X' : keyOf('retire')} Talk`}`;
     action = 'Recruit'; saved = stranger;
     if (use) { recruitSaved(npc); saved = null; return; }
   } else if (stranger) {
@@ -2706,7 +2733,7 @@ function waves(dt) { if (pause > 0) { pause -= dt; if (pause <= 0) nextWave(); r
 
 function hud(dt) {
   const silent = state === 'play' && takedownTarget();
-  set('stealth-status', silent ? `${input.mode === 'mouse' ? 'V' : 'Melee'} · Stealth takedown` :
+  set('stealth-status', silent ? `${input.mode === 'mouse' ? keyOf('melee') : 'Melee'} · Stealth takedown` :
     lastNoise?.until > time ? ({ gunshot: 'Loud · Gunshot', crossbow: 'Low noise · Crossbow', engine: 'Loud · Engine', crash: 'Loud · Crash', window: 'Loud · Broken window', door: 'Loud · Door impact', run: 'Loud · Running', walk: 'Low noise · Footsteps', melee: 'Low noise · Melee' }[lastNoise.kind]) :
     me.crouched ? 'Crouched · Quiet' : '');
   if (tracked?.id === 'radio-task' && !(hudTask > time)) { hudTask = time + .4; tracked = radioTask() ?? base; }
@@ -2727,11 +2754,11 @@ function hud(dt) {
   $('bearing').style.transform = `rotate(${heading}rad)`;
   if (campaignSlot !== null) {
     const people = others(), followers = people.filter((member) => member.order === 'follow').length;
-    set('squad-open', `Squad · ${people.length ? [followers && `${followers} following`, people.length - followers && `${people.length - followers} at base`].filter(Boolean).join(', ') : 'on your own'} <kbd>T</kbd>`);
+    set('squad-open', `Squad · ${people.length ? [followers && `${followers} following`, people.length - followers && `${people.length - followers} at base`].filter(Boolean).join(', ') : 'on your own'} <kbd>${keyOf('squad')}</kbd>`);
   }
   set('clock', `Day ${clock.day} · ${clock.clock} · ${clock.phase}`);
   $('top').classList.toggle('campaign-hud', campaignSlot !== null);
-  set('community', `<span>${escapeText(me.name)} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>C</kbd>`);
+  set('community', `<span>${escapeText(me.name)} · ${livingCount()} alive · ${supplies} supplies</span>${me.infectedUntil === null ? '' : `<span class="infection">Infected · ${infectionTime(me.infectedUntil - elapsed)} left</span>`}Community <kbd>${keyOf('community')}</kbd>`);
   const a = own(); if (driving) set('ammo', `<small>${carName(driving)} · Gas ${tank(driving)}% · Body ${sound_(driving)}%</small><b>${Math.round(Math.abs(driving.v) * 3.6)}</b><span>km/h</span>`); if (!a) return; const [crowd, line_] = campaignSlot === null ? [n ? `Wave ${n}` : '', n && pause <= 0 ? `${queue.length + horde.alive} left` : ''] : crowdLine(); set('wave', crowd); set('left', line_); $('top').classList.toggle('danger', !!(siege || demand)); gainT -= dt; if (gainT < 0) gained = 0; set('points', `<b>${me.points}</b><span>${gained ? '+' + gained : ''}</span>`); if (!driving) set('ammo', GUNS[me.gun].melee ? `<small>Melee</small><b class="melee">${GUNS[me.gun].name}</b>` : `<small>${GUNS[me.gun].name}</small><b>${me.reload > 0 ? '··' : a.clip}</b><span>${a.spare === Infinity ? '∞' : a.spare}</span>`); $('ammo').className = !GUNS[me.gun].melee && GUNS[me.gun].clip > 1 && a.clip <= GUNS[me.gun].clip * .25 ? 'low' : '';
   const h = Math.ceil(me.health), key = h + '/' + me.most; if (shown.life !== key) { shown.life = key; const i = $('life').querySelector('i'); i.style.width = `${h / me.most * 100}%`; i.style.background = h / me.most > .5 ? '#7ed36b' : h / me.most > .25 ? '#f0b23c' : '#e2321c'; $('life').querySelector('span').textContent = h; }
   $('cross').style.setProperty('--gap', `${5 + (me.bloom * 9 + me.speed * 1.2) * (1 - aimed) + (me.gun === 'shotgun' ? 9 : 0)}px`); $('cross').style.opacity = aimed > .6 && !['shotgun', 'hunting'].includes(me.gun) ? 0 : 1; for (const id of ['mark', 'from']) { const e = $(id), o = +e.style.opacity; if (o > 0) e.style.opacity = Math.max(0, o - dt * (id === 'mark' ? 5 : .9)); } $('touch').querySelector('[data-do=aim]').classList.toggle('held', input.aim); if (body.classList.contains('touching') !== (input.mode === 'touch')) body.classList.toggle('touching', input.mode === 'touch');

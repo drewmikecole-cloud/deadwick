@@ -25,13 +25,13 @@
 <button id="community" type="button" aria-controls="community-panel" aria-expanded="false">Community</button>
 <button id="squad-open" type="button" aria-controls="squad-panel" hidden>Squad</button>
 <nav id="game-tabs" aria-label="Community menu" hidden>
-  <kbd>Q</kbd><button id="squad-tab" type="button" aria-controls="squad-view" aria-pressed="false">Survivors</button><button id="obituary-tab" type="button" aria-controls="obituary-view" aria-pressed="false">Obituary</button><button id="camp-tab" type="button" aria-controls="camp-view" aria-pressed="true">Camp</button><button id="storage-tab" type="button" aria-controls="storage-view" aria-pressed="false" hidden>Storage</button><button id="map-tab" type="button" aria-controls="map-view" aria-pressed="false" hidden>Map</button><button id="faction-tab" type="button" aria-controls="faction-view" aria-pressed="false">Factions</button><button id="crafting-tab" type="button" aria-controls="crafting-view" aria-pressed="false" hidden>Crafting</button><kbd>E</kbd>
+  <kbd data-key="swap">Q</kbd><button id="squad-tab" type="button" aria-controls="squad-view" aria-pressed="false">Survivors</button><button id="obituary-tab" type="button" aria-controls="obituary-view" aria-pressed="false">Obituary</button><button id="camp-tab" type="button" aria-controls="camp-view" aria-pressed="true">Camp</button><button id="storage-tab" type="button" aria-controls="storage-view" aria-pressed="false" hidden>Storage</button><button id="map-tab" type="button" aria-controls="map-view" aria-pressed="false" hidden>Map</button><button id="faction-tab" type="button" aria-controls="faction-view" aria-pressed="false">Factions</button><button id="crafting-tab" type="button" aria-controls="crafting-view" aria-pressed="false" hidden>Crafting</button><kbd data-key="use">E</kbd>
 </nav>
 <section id="squad-panel" role="dialog" aria-label="Survivors and obituary" hidden>
   <div id="squad-view"><div id="squad-list"></div><aside id="squad-card" aria-live="polite"></aside><h2 id="squad-name"></h2></div>
   <div id="obituary-view" hidden></div>
   <footer id="squad-bar"><p id="squad-status" role="status"></p>
-    <button id="squad-control" type="button"><kbd>T</kbd>Take Control</button><button id="squad-chat" type="button" hidden>Talk to squadmate</button><button id="squad-order" type="button"><kbd>G</kbd><span></span></button><button id="squad-retire" type="button"><kbd>X</kbd><span></span></button>
+    <button id="squad-control" type="button"><kbd data-key="squad">T</kbd>Take Control</button><button id="squad-chat" type="button" hidden>Talk to squadmate</button><button id="squad-order" type="button"><kbd data-key="order">G</kbd><span></span></button><button id="squad-retire" type="button"><kbd data-key="retire">X</kbd><span></span></button>
     <button id="all-follow" type="button" data-everyone="follow">Everyone follow me</button><button id="all-base" type="button" data-everyone="base">Everyone back to base</button><button id="squad-close" type="button"><kbd>Esc</kbd>Resume</button></footer>
 </section>
 <section id="tribute-dialog" role="dialog" aria-modal="true" aria-labelledby="tribute-title" hidden>
@@ -81,16 +81,16 @@
     <nav class="menu-actions" aria-label="Game menu">
       <button id="campaign-open" type="button" aria-labelledby="community-menu-label"><span id="community-menu-label">Community</span><small>Start or continue a saved settlement</small></button>
       <button id="play" type="button" aria-labelledby="play-label"><span id="play-label">Waves Mode</span><small id="waves-description">Fight off escalating waves</small></button>
-      <button id="settings-open" type="button" aria-labelledby="settings-menu-label" aria-controls="settings-panel" aria-expanded="false"><span id="settings-menu-label">Settings</span><small>Sound and controls</small></button>
+      <button id="settings-open" type="button" aria-labelledby="settings-menu-label" aria-controls="settings-panel" aria-expanded="false"><span id="settings-menu-label">Settings</span><small>Sound and key bindings</small></button>
       <button id="over-obituary" type="button" hidden><span>Obituary</span><small>Remember who you lost</small></button>
       <button id="campaign-exit" type="button" hidden><span id="campaign-exit-label">Save and Exit</span></button>
     </nav>
     <section id="settings-panel" aria-labelledby="settings-title" hidden>
       <h2 id="settings-title">Settings</h2>
-      <button id="sound" type="button">Sound: on</button>
+      <div class="settings-actions"><button id="sound" type="button">Sound: on</button><button id="settings-back" type="button">Back</button></div>
       <h3>Controls</h3>
       <p id="how"></p>
-      <button id="settings-back" type="button">Back</button>
+      <div id="bindings"><h3>Key bindings</h3><p id="bind-note" role="status"></p><div id="bind-list"></div><button id="bind-reset" type="button">Reset all keys</button></div>
     </section>
     <p id="score"></p>
   </div>

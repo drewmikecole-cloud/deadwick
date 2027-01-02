@@ -342,3 +342,20 @@ test('hordes, sieges and the radio follow their rules', async () => {
   const terrain = solids(true), field = new Field(terrain); field.aim(3, 9);
   for (const place of [...SAFEHOUSES, ...BUILDINGS]) { const spot = radioPosition(place); assert.ok(spot && insideBuilding(place, spot), place.name); const front = push({ x: spot.x + Math.sin(spot.yaw) * .9, z: spot.z + Math.cos(spot.yaw) * .9 }, .38, terrain); assert.ok(Math.hypot(front.x - spot.x, front.z - spot.z) < 1.7, place.name); for (const other of [worktablePosition(place), lockerPosition(place)]) assert.ok(Math.hypot(other.x - spot.x, other.z - spot.z) > 1.4, place.name); }
 });
+
+test('hundreds of names, and nobody in one campaign shares one', async () => {
+  const { NAMES, nameFor } = await import('../public/js/names.js'), { newNpc } = await import('../public/js/npc.js');
+  assert.equal(new Set(NAMES).size, NAMES.length); assert.ok(NAMES.length > 200);
+  for (let seed = 1; seed < 6; seed++) { const used = new Set(); for (let i = 0; i < 260; i++) { const { name, look } = newNpc(seed, 'call-' + i, { taken: used }); assert.ok(name && !used.has(name), name); used.add(name); assert.ok([0, 1].includes(look.sex)); } }
+  const first = new Set(); for (let seed = 1; seed < 200; seed++) first.add(newNpc(seed, 'loner').name); assert.ok(first.size > 75, `${first.size} different loners`);
+  assert.equal(nameFor(0, NAMES, .5).endsWith(' 2'), true);
+});
+test('keys can be changed, trade places, and are remembered', async () => {
+  const { ACTIONS, Bindings, RESERVED } = await import('../public/js/bindings.js'), kept = new Map(), store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const usual = Object.values(ACTIONS).flatMap(([, keys]) => keys); assert.equal(new Set(usual).size, usual.length); assert.ok(usual.every((code) => !RESERVED[code]));
+  const keys = new Bindings(store); assert.equal(keys.label('use'), 'E'); assert.equal(keys.label('run'), 'Shift'); assert.equal(keys.of('KeyF'), 'use');
+  assert.deepEqual(keys.set('melee', 'KeyC'), { ok: true, other: 'community' }); assert.equal(keys.of('KeyC'), 'melee'); assert.equal(keys.of('KeyV'), 'community');
+  assert.deepEqual(keys.set('melee', 'KeyF'), { ok: true, other: 'use' }); assert.equal(keys.label('use'), 'E'); for (const code of ['Escape', 'Enter', 'Digit1', 'Tab']) assert.equal(keys.set('use', code).ok, false);
+  keys.set('crouch', 'ControlLeft'); keys.set('fire', 'KeyK'); const again = new Bindings(store); assert.deepEqual(again.keys, keys.keys); assert.equal(again.label('crouch'), 'Left Ctrl'); for (const id of Object.keys(ACTIONS)) assert.ok(again.keys[id].length, id);
+  again.reset(); assert.equal(kept.size, 0); assert.deepEqual(new Bindings(store).keys.fire, ['Mouse0']); kept.set('deadwick.keys', '{"use":5,"nope":"KeyA","map":"Escape"}'); assert.equal(new Bindings(store).label('map'), 'M');
+});
