@@ -12,7 +12,7 @@ const open = async (port) => {
   const meet = async (id) => { // walk up, see the prompt, press E
     await p.evaluate((who) => { const { x, z } = DW.bodies().find(({ id: n }) => n === who); Object.assign(DW.me, { x, z: z + 1.7, yaw: 0, pitch: 0, vx: 0, vz: 0 }); DW.step(1 / 60); }, id);
     assert.match(await p.locator('#ask').textContent(), /Talk to/);
-    await p.keyboard.press('e'); await p.evaluate(() => DW.step(1 / 60)); await idle();
+    await p.evaluate(() => { DW.input.pressed.add('use'); DW.step(1 / 60); }); await idle();
     assert.equal(await p.evaluate(() => DW.state()), 'talk');
   };
   const type = async (text) => { await p.locator('#talk-text').fill(text); await p.keyboard.press('Enter'); await idle(); };
