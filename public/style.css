@@ -319,12 +319,48 @@ body:has(#top.danger) #radio-note{top:calc(max(14px,env(safe-area-inset-top)) + 
 #map-tab.locked{opacity:.5}
 .holder{display:grid;grid-template-columns:14px 1fr;gap:2px 9px;padding:8px 0;border-top:1px solid #3f2f24}.holder i{width:14px;height:14px;margin-top:2px;border:1px solid #0008;border-radius:3px}.holder small{grid-column:2}
 .map-key{display:flex;flex-wrap:wrap;gap:5px 13px;margin:4px 0 14px;font-size:12px;color:#ded3c9}.map-key i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px}
-.store-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.store-grid h3 span{float:right;color:#f0e4d2}.store-grid em{font-style:normal;color:#e9b27a}.store-grid h3:not(:first-child){margin-top:16px}
-.store-meter{height:6px;margin:4px 0 9px;background:#0a0707;border:1px solid #4b3527}.store-meter i{display:block;height:100%;background:#cd6a2b}.store-meter.full i{background:#c23b2a}
+.store-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+.store-grid .community-section{background:#171c1e;border-color:#4c5758}
+.store-grid h3{letter-spacing:.055em}
+.store-grid h3 span{float:right;color:#eadcc1;font:700 13px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.store-grid h3:not(:first-child){margin-top:13px}
+.store-meter{height:5px;margin:5px 0 11px;background:#101414;border:1px solid #455150}
+.store-meter i{display:block;height:100%;background:#c09a63}.store-meter.full i{background:#c45242}
+.inventory-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));gap:5px}
+.inventory-equipment{margin-top:8px}
+.inventory-slot{display:flex;min-width:0;min-height:110px;flex-direction:column;position:relative;background:#111619;border:1px solid #414b4d;box-shadow:inset 0 1px #ffffff09}
+.inventory-slot.equipped{border-color:#aa8758;background:#292b25}
+.inventory-slot.empty{min-height:68px;border:1px dashed #354143;background:linear-gradient(145deg,#14191b,#121718)}
+.inventory-art{position:relative;height:62px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 90%,#53606685,transparent 70%)}
+.inventory-art img{width:100%;height:60px;object-fit:contain;filter:drop-shadow(0 3px 3px #000a)}
+.inventory-count{position:absolute;z-index:1;top:5px;left:6px;padding:2px 4px;background:#111617e8;border:1px solid #59605b;color:#f3dfbc;font:700 11px/1 Arial,sans-serif;font-variant-numeric:tabular-nums}
+.inventory-label{padding:4px 6px 6px;display:grid;gap:3px}
+.inventory-label strong{font:800 12px/1.15 Arial,sans-serif;color:#f5ebd6;overflow-wrap:anywhere}
+.inventory-label small,.inventory-person small{font:11px/1.25 Arial,sans-serif;color:#b8c2be}
+.inventory-actions{display:flex;gap:4px;padding:0 5px 5px;margin-top:auto}
+.inventory-actions button{flex:1;min-width:0;min-height:28px;padding:2px 3px;border-color:#596361;background:#303b3a;font-size:11px}
+.inventory-actions button:focus-visible,.inventory-person button:focus-visible{outline:2px solid #e4b980;outline-offset:1px}
+.inventory-note{color:#c1c9c5;margin:7px 0 10px}
+.inventory-people{display:grid;gap:5px;margin-top:7px}
+.inventory-person{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:6px;padding:5px;border-top:1px solid #3a4545}
+.inventory-person small{display:block;margin-top:2px}
+.inventory-person-icon{width:28px;height:30px;border:1px solid #3a4545;background:#111619}
+.inventory-person-icon img{width:100%;height:100%;object-fit:contain}
+.inventory-person .roster-actions{flex-wrap:wrap;justify-content:flex-end}
 .store-tabs{display:flex;gap:6px;margin-bottom:9px}.store-tabs button[aria-pressed=true]{background:#cd6a2b;color:#fff}
 .car-card{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:9px 0}
 #storage-bags{margin-top:12px}
 @media (max-width:700px){.store-grid{grid-template-columns:1fr}}
+@media (pointer:coarse){.inventory-actions button{min-height:34px}}
+@media (max-width:540px){
+  .manage:has(#storage-view:not([hidden])) #game-tabs{justify-content:space-around;gap:0;padding-inline:4px}
+  .manage:has(#storage-view:not([hidden])) #game-tabs kbd{display:none}
+  .manage:has(#storage-view:not([hidden])) #game-tabs button{padding-inline:4px;font-size:clamp(10px,2.8vw,12px)}
+  #community-panel:has(#storage-view:not([hidden])) .community-header{gap:8px}
+  #community-panel:has(#storage-view:not([hidden])) .community-header h2{font-size:clamp(24px,7vw,34px)}
+  #community-panel:has(#storage-view:not([hidden])) #resume{padding:8px 11px;font-size:13px}
+}
+@media (max-width:380px){.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-person{grid-template-columns:24px minmax(0,1fr)}.inventory-person .roster-actions{grid-column:2;justify-content:flex-start}}
 .driving #cross,.driving [data-do=fire],.driving [data-do=aim],.driving [data-do=reload],.driving [data-do=swap],.driving [data-do=build]{display:none!important}
 #stealth-status{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);padding:4px 8px;border-radius:4px;background:#0d171ad9;color:#e1eee5;font-size:13px;white-space:nowrap}
 #stealth-status:empty{display:none}
