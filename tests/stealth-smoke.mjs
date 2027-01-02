@@ -33,13 +33,13 @@ try {
   await frame('crouch');
   const drawn = await page.evaluate(() => {
     for (let i = 0; i < 40; i++) DW.step(1 / 60);
-    window.listener = DW.spawnAt('walker', -4, -22);
+    window.listener = DW.spawnAt('walker', -4, -6);
     window.listener.yaw = Math.PI;
     const start = DW.cam.position.y;
     for (let i = 0; i < 45; i++) DW.step(1 / 60);
     return { eye: start, z: window.listener.z, heard: window.listener.heard };
   });
-  assert.ok(drawn.eye < 1.25 && drawn.z === -22 && !drawn.heard);
+  assert.ok(drawn.eye < 1.25 && drawn.z === -6 && !drawn.heard);
   assert.match(await page.locator('#stealth-status').textContent(), /Crouched · Quiet/);
   await shot('fog');
   const reaction = await page.evaluate(() => {
@@ -48,7 +48,7 @@ try {
     return { z: window.listener.z, heard: window.listener.heard?.kind, ammo: DW.me.own.pistol.clip };
   });
   assert.equal(reaction.heard, 'gunshot');
-  assert.ok(reaction.z > -21 && reaction.ammo === 11, JSON.stringify(reaction));
+  assert.ok(reaction.z > -5 && reaction.ammo === 11, JSON.stringify(reaction));
   await page.evaluate(() => {
     DW.horde.clear();
     DW.me.cool = 0;

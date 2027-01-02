@@ -161,7 +161,7 @@ export function buildFactions(scene, solids) {
       }
       for (const person of group.people) {
         const { site } = group;
-        Object.assign(person, { x: site.x + person.side * 1.25, z: site.z + 1.4, health: HUMANS.health, aim: 0, alert: 0, flashTime: 0, parley: false, defending: null, defendAt: 0 });
+        Object.assign(person, { x: site.x + person.side * 1.25, z: site.z + 1.4, health: HUMANS.health, aim: 0, alert: 0, flashTime: 0, parley: false, defending: null, defendAt: 0, holdPost: false });
         push(person, HUMANS.radius, solids);
       }
     }
@@ -193,6 +193,7 @@ export function buildFactions(scene, solids) {
         continue;
       }
       person.aim = Math.max(.65, person.aim);
+      if (person.holdPost) { person.actor.pose(time, 'idle'); continue; }
       const chase = hostile && person.alert > 0;
       const site = group.home;
       const patrolX = site.x + person.side * 1.9 + Math.sin(time * .32) * .85;

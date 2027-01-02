@@ -85,6 +85,7 @@ export const STRANGERS = [
   { id: 'south-trader', role: 'trader', x: -5.2, z: 41.5 },
   { id: 'west-loner', role: 'survivor', x: -38.5, z: 24 },
 ];
+export const TRADER_POSTS = { 'road-trader': 'old-diner', 'south-trader': 'south-community', 'exchange-1': 'courier' };
 export const FACTIONS = [
   { id: 'lanterns', name: 'The Lanterns', x: -8, z: 5, color: '#9bd79c', trust: 30, detail: 'Rescuers who share food and shelter.' },
   { id: 'exchange', name: 'The Milepost Exchange', x: 11, z: -5, color: '#eac480', trust: 0, detail: 'Traders who deal with anyone who pays.' },

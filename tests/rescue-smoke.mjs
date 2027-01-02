@@ -47,6 +47,17 @@ try {
   // 4. nobody waits forever, and in a real campaign they turn up by themselves
   await p.evaluate(() => { const npc = DW.encounter({ over: true, kind: 'wounded' }); npc.call.until = 0; Object.assign(DW.me, { x: npc.x > 0 ? -90 : 90, z: npc.z > 0 ? -98 : 98 }); DW.step(1 / 60); }); assert.equal(await p.evaluate(() => DW.inTrouble().filter(({ call }) => !call.helped).length), 0);
   await load('Community', 'New Save 1'); await p.getByRole('button', { name: 'Start Campaign' }).click(); await p.getByRole('button', { name: 'Skip Cutscene' }).click();
-  assert.ok(await p.evaluate(() => { for (let i = 0; i < 60 * 40; i++) { Object.assign(DW.me, { x: 3, z: 9, health: DW.me.most, infectedUntil: null }); DW.horde.clear(); DW.step(1 / 60); } return DW.inTrouble().length; }) >= 1, 'somebody turns up');
+  const arrivals = await p.evaluate(async () => {
+    const { RESCUE } = await import('./js/encounters.js');
+    const jump = (seconds) => {
+      Object.assign(DW.me, { x: 3, z: 9, health: DW.me.most, infectedUntil: null });
+      DW.horde.clear();
+      DW.advanceWorld(seconds);
+      DW.step(1 / 60);
+      return DW.inTrouble().length;
+    };
+    return [jump(RESCUE.first - 1), jump(2)];
+  });
+  assert.deepEqual(arrivals, [0, 1], 'no early call, then one survivor encounter');
   assert.deepEqual(bad, []); console.log('Rescue test passed');
 } finally { await b.close(); s.closeAllConnections(); s.close(); }

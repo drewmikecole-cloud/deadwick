@@ -242,7 +242,7 @@ try {
   assert.match(siege.table, /Use Crafting Table/);
   assert.ok(siege.beforeClaim.z > -7.5, JSON.stringify(siege.beforeClaim));
   assert.match(siege.beforeClaim.prompt, /Open door/);
-  assert.match(siege.blocked, /Clear the infected.*rooms cleared/);
+  assert.match(siege.blocked, /Clear the infected.*rooms cleared|Clear the building to claim this shelter/);
   assert.deepEqual([siege.entered, siege.hurt, siege.infected], [0, 0, null], JSON.stringify(siege));
   assert.ok(siege.near >= 2, 'the dead gather at the door ' + JSON.stringify(siege));
   assert.match(siege.status, /Doors secured/);

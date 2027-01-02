@@ -32,6 +32,25 @@ try {
   await click('Skip Cutscene');
   await step();
   assert.match(await page.locator('#distance').textContent(), /0\/6 rooms cleared/);
+  const ambush = await page.evaluate(async () => {
+    const { BUILDINGS, SAFEHOUSES, TRADER_POSTS, insideBuilding } = await import('./js/plan.js');
+    const camp = SAFEHOUSES[0];
+    Object.assign(DW.me, { x: -12, z: -3, vx: 0, vz: 0 });
+    DW.step(1 / 60);
+    const guards = DW.horde.list.filter(({ siteId }) => siteId === camp.id);
+    const before = guards.map(({ x, z }) => ({ x, z }));
+    DW.input.fire = true;
+    for (let i = 0; i < 90; i++) DW.step(1 / 60);
+    DW.input.fire = false;
+    const still = guards.every((z, i) => !z.roomAwake && Math.hypot(z.x - before[i].x, z.z - before[i].z) < .1);
+    const traders = DW.bodies().filter(({ id }) => id in TRADER_POSTS);
+    const indoors = traders.length === 3 && traders.every((one) => insideBuilding(BUILDINGS.find(({ id }) => id === TRADER_POSTS[one.id]), one));
+    const guard = guards.find((one) => one.roomId.includes('l'));
+    Object.assign(DW.me, { x: guard.x, z: guard.z, vx: 0, vz: 0 });
+    DW.step(1 / 60);
+    return { count: guards.length, still, indoors, awake: guard.roomAwake };
+  });
+  assert.deepEqual(ambush, { count: 6, still: true, indoors: true, awake: true });
   await page.evaluate(() => Object.assign(DW.me, { x: -12, z: -11, vx: 0, vz: 0 }));
   await step();
   assert.match(await step('use'), /0\/6 rooms cleared.*Community Table/);
@@ -42,6 +61,11 @@ try {
     return DW.horde.list.filter(({ siteId, health }) => siteId === 'camp' && health > 0).length;
   }), 5);
   await shot('clearance');
+  await page.evaluate(() => Object.assign(DW.me, { x: 3, z: 65 }));
+  await step();
+  assert.equal(await page.evaluate(() => DW.horde.list.some(({ siteId }) => siteId === 'camp')), false);
+  await page.evaluate(() => Object.assign(DW.me, { x: -12, z: -11 }));
+  assert.match(await step(), /1\/6 rooms cleared/);
   await step('pause');
   await open();
   await click('Continue Save 1');

@@ -1,7 +1,7 @@
 // Lost Hope: combat, exploration and the community's run.
 import * as T from '../vendor/three.module.js';
 import { GUNS, KINDS, clear, wave, push, rayBox, rayBall, rayPost, Field, CAMPAIGN, COMMUNITY, SHELTERS, newSurvivor, worldClock, INFECTION_SECONDS, infectionTime, DIPLOMACY, factionStanding, relationOf, RELATIONS, firstImpression, MEET, HUMANS, CLAIM_LIMITS, claimRequirements, SCRAP_ITEMS, MATERIALS, RIFLES, CRAFT_RECIPES, GATHER, canCraft, newMaterials, SQUAD, MELEE, LONG_ARMS, GOODS, DAY_SECONDS, armorOf, givesText, roll, gunAt, noteOf, safeCode } from './rules.js';
-import { solids as townSolids, SHOPS, SPAWNS, BASES, SAFEHOUSES, doorways, CACHES, BUILDINGS, DISTRICT_SPAWNS, coastalSite, insideBuilding, ARRIVAL_SALVAGE, STICK_PILES, GATHER_TREES, worktablePosition, campSpots, FOUNDER_SPOTS, GUN_SPOTS, SAFES, STRANGERS, CONTAINERS, LITTER, HARVEST, VEHICLES, lockerPosition, radioPosition } from './plan.js';
+import { solids as townSolids, SHOPS, SPAWNS, BASES, SAFEHOUSES, doorways, CACHES, BUILDINGS, DISTRICT_SPAWNS, coastalSite, insideBuilding, ARRIVAL_SALVAGE, STICK_PILES, GATHER_TREES, worktablePosition, campSpots, FOUNDER_SPOTS, GUN_SPOTS, SAFES, STRANGERS, TRADER_POSTS, CONTAINERS, LITTER, HARVEST, VEHICLES, lockerPosition, radioPosition } from './plan.js';
 import { buildTown } from './town.js';
 import { Zombies } from './zombies.js';
 import { Arms } from './arms.js';
@@ -79,6 +79,7 @@ const floorHeight = () => {
   return STOREY_HEIGHT * Math.max(0, Math.min(1, (me.z - start) / (end - start)));
 };
 const roomAt = (site, point) => layout(site).rooms.find(({ x0, x1, z0, z1 }) => point.x > x0 && point.x < x1 && point.z > z0 && point.z < z1);
+const roomSites = new Map([...SAFEHOUSES, ...BUILDINGS].map((site) => [site.id, site]));
 let state = 'menu', n = 0, queue = [], health = 0, pace = 1, gap = 1, next = 0, pause = 0, time = 0, aimed = 0, last = 0, beat = 0, stepAt = 0, shown = {}, gained = 0, gainT = 0;
 let roster = [], active = 0, supplies = 0, base = null, level = 0, looted = new Set(), tracked = null, regroup = 0;
 let relationships = {}, travelTime = 0;
@@ -112,6 +113,7 @@ let elapsed = 0, clock = worldClock(0), leader = null;
 let campaignSlot = null, intro = null, introTime = 0, encounter = 0, autosave = 0, retirement = null;
 let relocation = null;
 let claims = new Set(), infestations = new Set(), activated = new Set(), swept = new Set();
+let roomReserves = new Map();
 let materials = newMaterials(), gathered = {}, felled = new Set();
 let builds = [], building = null, built = 0, planned = null, buildBoxes = [], rawField = null, poundAt = 0; // what the community has put up; what is being placed right now
 const works = buildView(scene, townPainting);
@@ -417,7 +419,7 @@ function noise(kind, source = me) {
     if (!lastNoise || lastNoise.until <= time || lastNoise.radius <= radius) lastNoise = { ...pulse, until: time + 2.1 };
   }
   for (const zombie of horde.list) {
-    if (zombie.health <= 0 || !hears(zombie, pulse, radius, barred)) continue;
+    if (zombie.health <= 0 || zombie.roomId && !zombie.roomAwake || !hears(zombie, pulse, radius, barred)) continue;
     const old = zombie.heard;
     if (!old || old.until <= time || radius >= old.radius || old.until - time < 3) zombie.heard = pulse;
   }
@@ -440,6 +442,16 @@ const investigate = (z, point) => distanceTo(z, point) > .95 ? point : Object.as
 function seekPrey(z, goal) {
   const side = inBase(z);
   z.trader = null;
+  if (z.roomId && !z.roomAwake) {
+    const site = roomSites.get(z.siteId);
+    const inRoom = (person) => distanceTo(z, person) < 18 &&
+      roomAt(site, person)?.id === z.roomId && clear(z.x, z.z, person.x, person.z, barred, .08);
+    if (site && !z.hit && !(!me.upper && !stairTravel && inRoom(me)) && !present().some(inRoom)) {
+      z.prey = null;
+      return Object.assign(idleTarget, { x: z.x, z: z.z });
+    }
+    z.roomAwake = true;
+  }
   if (!z.call && campaignSlot !== null) {
     if (z.quick) z.speed = z.quick;
     let closest = 7;
@@ -639,7 +651,7 @@ function fixRadio() {
   const order = Object.keys(SCRAP_ITEMS).sort((a, b) => (SCRAP_ITEMS[a].gives.parts ?? 9) - (SCRAP_ITEMS[b].gives.parts ?? 9)), total = (id) => materials[id] + countIn(locker, id);
   for (const what of ['parts', 'metal']) for (const id of order) while (total(what) < RADIO_FIX[what] && SCRAP_ITEMS[id].gives[what] && (materials.items[id] > 0 || countIn(locker, id) > 0)) { if (materials.items[id] > 0) materials.items[id]--; else takeKind(locker, id, 1); for (const [got, n] of Object.entries(SCRAP_ITEMS[id].gives)) materials[got] += n; }
   for (const [id, n] of Object.entries(RADIO_FIX)) { const own_ = Math.min(n, materials[id]); materials[id] -= own_; if (n > own_) takeKind(locker, id, n - own_); }
-  radioFixed = true; if (tracked?.id === 'radio-task') tracked = base; nextCall = Math.min(nextCall, elapsed + 30); nextSiege = elapsed + between(SIEGE.first);
+  radioFixed = true; if (tracked?.id === 'radio-task') tracked = base; nextCall = Math.max(nextCall, elapsed + RESCUE.callFirst); nextSiege = elapsed + between(SIEGE.first);
   play('radio'); earn(200); say('The radio works', 'People in trouble can reach you now, and your people can warn you'); note('Radio · A stranger', '"...anybody there? Listen. They walk in hordes now. When a crowd of them turns towards your place, get home and hold the doors."', 'Your base will be attacked from time to time'); checkpoint();
   return true;
 }
@@ -771,11 +783,16 @@ function populate() {
 function meet() {
   for (const { actor } of strangers) actor.dispose();
   strangers = npcs.filter(({ stationed, gone }) => !stationed && !gone).map(embody);
-  const diner = BUILDINGS.find(({ id }) => id === 'old-diner');
-  for (const { npc } of strangers) {
-    if (npc.id === 'road-trader' && !insideBuilding(diner, npc)) Object.assign(npc, campSpots(diner).at(-1));
-  }
-  for (const body of strangers) Object.assign(body, { x: body.npc.x, z: body.npc.z });
+  for (const body of strangers) if (body.npc.role === 'trader') keepTraderInside(body, body.npc);
+}
+function keepTraderInside(body, npc) {
+  const post = body.group?.post ?? roomSites.get(TRADER_POSTS[npc.id]);
+  if (!post) return;
+  if (body.group) body.holdPost = true;
+  if (insideBuilding(post, body)) return;
+  const spot = campSpots(post).at(-1);
+  Object.assign(body, spot);
+  if (!body.group) Object.assign(npc, spot);
 }
 function embody(npc) {
   const actor = character(npc.look);
@@ -859,6 +876,7 @@ function hurtStranger(body) {
 function fightTraders() {
   traders = [...strangers, ...factions.people].filter((body) => around(body) && !body.parley && mindOf(body)?.role === 'trader');
   for (const trader of traders) {
+    keepTraderInside(trader, mindOf(trader));
     trader.defending = null;
     if (distanceTo(trader, me) >= 85) continue;
     const reach = trader.group ? 10 : 1.85;
@@ -964,9 +982,15 @@ function recruitSaved(npc) {
 }
 function rescueStep(dt) {
   if (noteUntil && noteUntil < elapsed) { noteUntil = 0; $('radio-note').hidden = true; }
-  if (!testing()) {
-    if (elapsed >= nextMeeting) { nextMeeting = elapsed + between(RESCUE.gap); if (!inBase(me) && inTrouble().filter(({ call }) => !call.over && !call.helped).length < RESCUE.streets) encounter_(); }
-    if (hasRadio() && elapsed >= nextCall) { nextCall = elapsed + between(RESCUE.callGap); if (inTrouble().filter(({ call }) => call.over && !call.helped).length < RESCUE.calls) encounter_({ over: true }); }
+  if (!testing() && (elapsed >= nextMeeting || hasRadio() && elapsed >= nextCall)) {
+    const pending = inTrouble().some(({ call }) => !call.helped);
+    if (hasRadio() && elapsed >= nextCall) {
+      nextCall = elapsed + between(RESCUE.callGap);
+      if (!pending && encounter_({ over: true })) nextMeeting = Math.max(nextMeeting, elapsed + RESCUE.quiet);
+    } else if (elapsed >= nextMeeting) {
+      nextMeeting = elapsed + between(RESCUE.gap);
+      if (!pending && !inBase(me) && encounter_()) nextCall = Math.max(nextCall, elapsed + RESCUE.quiet);
+    }
   }
   const listening = hasRadio() && (atBase() || present().some(inBase)); // somebody has to be there to hear it
   for (const npc of inTrouble()) {
@@ -1464,12 +1488,12 @@ function snapshot() {
     roster: roster.map((member, i) => i === active ? { ...member, health: me.health, most: me.most, calm: me.calm, infectedUntil: me.infectedUntil, gun: me.gun, own: me.own, x, z, yaw: me.yaw } : member),
     cars: cars.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, fuel: car.fuel, health: car.health, trunk: car.trunk, known: car.known })), locker, leftovers,
     active, supplies, base: base?.id, baseName: base?.name, level, looted: [...looted], tracked: tracked?.id,
-    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], expandedValley: true, coastalExpansion: true, usedNames: [...names_()], relationships, forcedDoors,
-    materials, gathered, felled: [...felled], seed, found: [...found], obituaries, npcs, builds, built, nextMeeting, nextCall, callCount, remains: remains.map((one) => one.state === 'carried' ? { ...one, state: 'body', x: me.x, z: me.z } : one),
+    claims: [...claims], infestations: [...infestations], activated: [...activated], swept: [...swept], roomReserves: [...roomReserves], expandedValley: true, coastalExpansion: true, usedNames: [...names_()], relationships, forcedDoors,
+    materials, gathered, felled: [...felled], seed, found: [...found], obituaries, npcs, builds, built, nextMeeting, nextCall, callCount, sparseRescue: true, remains: remains.map((one) => one.state === 'carried' ? { ...one, state: 'body', x: me.x, z: me.z } : one),
     radioFixed, gates, doorPositions, sieges, packs, demand, nextTribute, nextSiege: Number.isFinite(nextSiege) ? nextSiege : null, nextPack: Object.fromEntries(Object.entries(nextPack).map(([kind, at]) => [kind, Number.isFinite(at) ? at : null])),
     siege: siege && { phase: siege.phase, until: siege.until, left: siege.left, size: siege.size, before: siege.before, inside: siege.inside },
     rooms: 1, elapsed, leader, encounter, player: { x, z, yaw, pitch, points, kills, heads, upper: me.upper || null }, ended: state === 'over',
-    zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, was, call, siege: after, quick, pack }) => ({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, was, call, pack, ...(after ? { siege: true } : {}), ...(quick ? { quick } : {}) })),
+    zombies: horde.list.filter((zombie) => zombie.health > 0).map(({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, roomAwake, was, call, siege: after, quick, pack }) => ({ kind, x, z, health, yaw, size, rise, look, siteId, roomId, roomAwake, was, call, pack, ...(after ? { siege: true } : {}), ...(quick ? { quick } : {}) })),
     factions: factions.groups.map(({ trust, met, lastAid, truceUntil, people, post }) => ({ trust, met, lastAid, truceUntil, post: post?.id, people: people.map(({ x, z, health }) => ({ x, z, health })) })),
   };
 }
@@ -1506,11 +1530,16 @@ function restore(data) {
   nextSiege = data.nextSiege ?? (base ? elapsed + between(SIEGE.first) : Infinity); for (const kind of Object.keys(PACKS)) nextPack[kind] = data.nextPack?.[kind] ?? elapsed + between(PACKS[kind].first);
   siege = data.siege ? { ...data.siege, fill: 0, paths: new Map() } : null;
   ({ nextMeeting = elapsed + RESCUE.first, nextCall = elapsed + RESCUE.callFirst, callCount = 0 } = data);
+  if (!data.sparseRescue) {
+    nextMeeting = Math.max(nextMeeting, elapsed + RESCUE.first);
+    nextCall = Math.max(nextCall, elapsed + RESCUE.callFirst);
+  }
   secureBase();
   claims = new Set(data.claims ?? (base ? [base.id] : []));
   infestations = new Set([...(data.infestations ?? infestations), ...(!testing() ? BUILDINGS.filter((site) => !claims.has(site.id) && (!data.expandedValley && outerSite(site) || !data.coastalExpansion && coastalSite(site))).map(({ id }) => id) : [])]);
   activated = new Set(data.activated ?? []);
   swept = new Set(data.swept ?? []);
+  roomReserves = new Map(data.roomReserves ?? []);
   const fresh = newMaterials();
   locker = data.locker ?? []; leftovers = data.leftovers ?? {}; storeAt = null;
   if (data.cars) cars.forEach((car, i) => Object.assign(car, data.cars[i]));
@@ -1553,6 +1582,14 @@ function restore(data) {
     const entity = horde.add(zombie.kind, zombie.x, zombie.z, zombie.health / KINDS[zombie.kind].health, 1);
     if (!entity) continue;
     Object.assign(entity, zombie);
+    if (zombie.roomId && zombie.roomAwake === undefined) {
+      const site = roomSites.get(zombie.siteId);
+      const room = site && sweepRooms(site).find(({ id }) => id === zombie.roomId);
+      if (room) {
+        const { x, z } = roomStart(room);
+        Object.assign(entity, { x, z, lx: x, lz: z, roomAwake: false });
+      }
+    }
     if (!data.rooms && !zombie.look && inBase(entity)) Object.assign(entity, base.entry ?? { x: base.x, z: base.z });
     if (zombie.look) attachTurned(entity, zombie.look);
   }
@@ -2013,6 +2050,7 @@ function begin(crew) {
   claims = new Set();
   activated = new Set();
   swept = new Set();
+  roomReserves = new Map();
   infestations = new Set(buildings().filter((site, i) => outerSite(site) || i % 3 !== 0 || site.crowd > 3).map((site) => site.id));
   if (campaignSlot !== null) for (const [i, id] of ['north-chapel', 'courier', 'loading'].entries()) {
     const post = BUILDINGS.find((site) => site.id === id);
@@ -2154,8 +2192,6 @@ function advanceWorld(dt) {
     }
     if (campaignSlot !== null) {
       if (Math.floor(clock.day / GATHER.regrow) > Math.floor(previousDay / GATHER.regrow)) felled.clear();
-      const finds = others().filter((member) => member.persona === 'curious').length * (clock.day - previousDay);
-      if (finds) { deliver('food', finds); say('', `The children found ${finds} canned food`); }
       for (const npc of npcs) if (!npc.gone) wakeNpc(npc, clock.day);
       { const n = delivered + Math.max(0, claims.size - 1) * (clock.day - previousDay); if (n) deliver('hardware', n); }
       if (delivered) say('', `Allied deliveries · +${delivered} broken hardware`);
@@ -2310,6 +2346,7 @@ function buy(s) {
 const fill = () => { for (const [k, a] of Object.entries(me.own)) { a.spare = GUNS[k].spare; a.clip = GUNS[k].clip; } };
 
 const sweepRooms = (site) => roomFloor(site).filter(({ spots }) => spots.length);
+const roomStart = ({ spots }) => spots.find((spot) => distanceTo(me, spot) > 1.3) ?? spots[0];
 const coastalShelter = ({ id }) => id === 'pier' || id === 'clubhouse';
 const needsSweep = (site) => !claims.has(site.id) && !occupying(site) &&
   !testing() && (!swept.has(site.id) || infestations.has(site.id));
@@ -2325,28 +2362,43 @@ function infectedRooms(site) {
   const rooms = sweepRooms(site).length;
   const garrison = horde.list.filter((zombie) => zombie.health > 0 && zombie.siteId === site.id);
   if (activated.has(site.id) && garrison.some((zombie) => !zombie.roomId)) return 'Clear the infected';
-  const left = activated.has(site.id) ? new Set(garrison.map(({ roomId }) => roomId)).size : rooms;
+  const remaining = roomReserves.get(site.id) ?? (activated.has(site.id) ? garrison : null);
+  const left = remaining ? new Set(remaining.map(({ roomId }) => roomId)).size : rooms;
   return left ? `Clear the infected · ${rooms - left}/${rooms} rooms cleared` : '';
 }
 function infestBuildings() {
-  for (const site of [...SAFEHOUSES, ...BUILDINGS]) {
-    const near = distanceTo(me, site) < 8 || insideBuilding(site, me);
+  for (const site of roomSites.values()) {
+    const distance = Math.hypot(Math.max(0, Math.abs(me.x - site.cx) - site.w / 2),
+      Math.max(0, Math.abs(me.z - site.cz) - site.d / 2));
+    const near = distance < 16;
     if (!near && !activated.has(site.id) || !needsSweep(site)) continue;
     if (activated.has(site.id)) {
-      if (!horde.list.some((zombie) => zombie.health > 0 && zombie.siteId === site.id)) {
+      const guards = horde.list.filter((zombie) => zombie.health > 0 && zombie.siteId === site.id);
+      if (!guards.length) {
         infestations.delete(site.id);
         activated.delete(site.id);
         swept.add(site.id);
+      } else if (distance > 48 && guards.every((guard) => distanceTo(me, guard) > 48)) {
+        roomReserves.set(site.id, guards.map(({ kind, x, z, health, yaw, size, roomId, roomAwake }) =>
+          ({ kind, x, z, health, yaw, size, roomId, roomAwake })));
+        vanish((zombie) => zombie.siteId === site.id);
+        activated.delete(site.id);
       }
       continue;
     }
-    const rooms = sweepRooms(site);
+    const reserved = roomReserves.get(site.id);
+    const rooms = reserved ?? sweepRooms(site);
     if (horde.list.length + rooms.length > horde.max) continue;
-    for (const [index, room] of rooms.entries()) {
-      const spot = room.spots.find((at) => distanceTo(me, at) > 1.8) ?? room.spots[0];
-      const zombie = horde.add(!site.entry && rooms.length > 6 && index === 2 ? 'runner' : 'walker', spot.x, spot.z, 65, .93);
-      Object.assign(zombie, { siteId: site.id, roomId: room.id, rise: 1 });
+    if (reserved) for (const guard of reserved) {
+      const z = horde.add(guard.kind, guard.x, guard.z, 65, .93);
+      Object.assign(z, guard, { siteId: site.id, rise: 1 });
     }
+    else for (const [index, room] of rooms.entries()) {
+      const spot = roomStart(room);
+      const zombie = horde.add(!site.entry && rooms.length > 6 && index === 2 ? 'runner' : 'walker', spot.x, spot.z, 65, .93);
+      Object.assign(zombie, { siteId: site.id, roomId: room.id, roomAwake: false, rise: 1 });
+    }
+    roomReserves.delete(site.id);
     activated.add(site.id);
     infestations.add(site.id);
   }

@@ -9,7 +9,7 @@ export const TROUBLE = {
   hungry: { plea: "I haven't eaten in days. I can barely stand.", shouts: ['Hey! Do you have any food?', 'Please, anything to eat!', 'Over here!'], need: 'somebody to take them in' },
   trapped: { plea: 'A shelf came down on my leg. I need somebody to pry it off.', shouts: ['I am stuck! Help!', 'Can anybody hear me?', 'My leg is pinned!'], need: 'a crowbar, a hatchet or rusty tools', tool: true },
 };
-export const RESCUE = { first: 35, gap: [75, 120], callFirst: 20, callGap: [80, 130], streets: 2, calls: 2, near: 24, far: 42, hear: 32, wake: 34, drain: 20, bite: .55, rep: 45, stay: DAY_SECONDS, wait: DAY_SECONDS * 2, trust: 4, childOdds: .15 };
+export const RESCUE = { first: 150, gap: [300, 450], callFirst: 240, callGap: [360, 540], quiet: 120, near: 24, far: 42, hear: 32, wake: 34, drain: 20, bite: .55, rep: 45, stay: DAY_SECONDS, wait: DAY_SECONDS * 2, trust: 4, childOdds: .15 };
 export const between = ([low, high], random = Math.random) => low + (high - low) * random();
 const any = (list, random) => list[Math.floor(random() * list.length)];
 /** What kind of trouble somebody is in. Children are never put in the middle of the dead. */

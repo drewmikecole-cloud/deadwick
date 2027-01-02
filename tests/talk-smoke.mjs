@@ -48,6 +48,11 @@ try {
   await a.press('Make this offer');
   await a.leave();
   // 1. negotiate and complete a trade
+  assert.equal(await p.evaluate(async () => {
+    const { BUILDINGS, TRADER_POSTS, insideBuilding } = await import('./js/plan.js');
+    const traders = DW.bodies().filter(({ id }) => id in TRADER_POSTS);
+    return traders.length === 1 && traders.every((point) => insideBuilding(BUILDINGS.find(({ id }) => id === TRADER_POSTS[point.id]), point));
+  }), true, 'practice traders have indoor posts');
   await a.meet('road-trader');
   assert.ok(await p.locator('#talk-threat').isVisible());
   await a.press('Chat');
