@@ -23,7 +23,30 @@ try {
   await p.evaluate(() => { DW.input.pressed.add('pause'); DW.step(1 / 30); });
   await load('Community', 'Continue Save 1');
   assert.deepEqual(await p.evaluate(() => ({ id: DW.packs()[0]?.id, n: DW.horde.list.filter((z) => z.pack && z.health > 0).length })), livingPack);
-  const seen = await p.evaluate(() => { const list = DW.horde.list.filter((z) => z.pack && z.health > 0), first = list[0]; Object.assign(DW.me, { x: first.x + 3, z: first.z, crouched: false, vx: 0, vz: 0 }); for (let i = 0; i < 45; i++) { Object.assign(DW.me, { health: DW.me.most, infectedUntil: null, vx: 0, vz: 0 }); DW.step(1 / 30); } const closest = list.sort((a, b) => Math.hypot(a.x - DW.me.x, a.z - DW.me.z) - Math.hypot(b.x - DW.me.x, b.z - DW.me.z))[0]; DW.cam.rotation.set(0, Math.atan2(DW.me.x - closest.x, DW.me.z - closest.z), 0); return { say: DW.packs()[0]?.told, after: list.filter((z) => z.heard || z.lastSeen).length }; }); assert.equal(seen.say, true, 'you are told'); assert.ok(seen.after >= 5, JSON.stringify(seen)); await shot('horde');
+  const seen = await p.evaluate(async () => {
+    const { clear, push } = await import('./js/rules.js');
+    const list = DW.horde.list.filter((z) => z.pack && z.health > 0);
+    // The saved pack can be beside any building. Approach from a spot it can see.
+    let approach = null, sightlines = 0;
+    for (const zombie of list) for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const x = zombie.x + Math.cos(angle) * 4, z = zombie.z + Math.sin(angle) * 4;
+      const point = push({ x, z }, .4, DW.solids);
+      if (Math.hypot(point.x - x, point.z - z) > .05) continue;
+      const visible = list.filter((one) => Math.hypot(one.x - x, one.z - z) < 22 &&
+        clear(one.x, one.z, x, z, DW.solids, 0)).length;
+      if (visible > sightlines) { approach = point; sightlines = visible; }
+    }
+    if (!approach) return { say: false, after: 0, sightlines };
+    Object.assign(DW.me, approach, { crouched: false, vx: 0, vz: 0 });
+    for (let i = 0; i < 45; i++) {
+      Object.assign(DW.me, { health: DW.me.most, infectedUntil: null, vx: 0, vz: 0 });
+      DW.step(1 / 30);
+    }
+    const closest = list.sort((a, b) => Math.hypot(a.x - DW.me.x, a.z - DW.me.z) - Math.hypot(b.x - DW.me.x, b.z - DW.me.z))[0];
+    DW.cam.rotation.set(0, Math.atan2(DW.me.x - closest.x, DW.me.z - closest.z), 0);
+    return { say: DW.packs()[0]?.told, after: list.filter((z) => z.heard || z.lastSeen).length, sightlines };
+  }); assert.equal(seen.say, true, 'you are told'); assert.ok(seen.after >= 5, JSON.stringify(seen)); await shot('horde');
   // 3. a siege: warned over the radio while away, they come for the doors
   await p.evaluate(() => { DW.packs().length = 0; DW.horde.clear(); Object.assign(DW.me, { x: 3, z: 60, crouched: false }); DW.warnSiege(); }); at = await stay(3, 60, .5); assert.match(at.top, /Siege in \d:\d\d Get back to Crossroads Camp/); assert.match(at.goal, /Crossroads Camp/); assert.match(await p.locator('#radio-note').textContent(), /Radio.*Come back!/); await shot('warning');
   await p.evaluate(() => { DW.siege().until = 0; }); at = await stay(3, 60, 8); assert.match(at.top, /Siege.*of the dead · Door/); const crowd = await p.evaluate(() => ({ n: DW.horde.list.filter((z) => z.siege).length, size: DW.siege().size })); assert.ok(crowd.n >= 8 && crowd.size >= 10, JSON.stringify(crowd));
