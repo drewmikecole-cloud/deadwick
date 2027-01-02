@@ -25,14 +25,15 @@ try {
   await click('NPC Talk Test');
   await page.evaluate(() => {
     DW.mates().forEach((mate) => { mate.x = -17; mate.z = 19; mate.courage = 'helpless'; });
-    Object.assign(DW.me, { x: 0, z: 8, yaw: 0, pitch: 0 });
+    // Keep the route to the listener clear of the fountain and parked car.
+    Object.assign(DW.me, { x: -4, z: 8, yaw: 0, pitch: 0 });
     DW.me.own.pistol = { clip: 12, spare: 12 };
   });
   await frame('gun1');
   await frame('crouch');
   const drawn = await page.evaluate(() => {
     for (let i = 0; i < 40; i++) DW.step(1 / 60);
-    window.listener = DW.spawnAt('walker', 0, -22);
+    window.listener = DW.spawnAt('walker', -4, -22);
     window.listener.yaw = Math.PI;
     const start = DW.cam.position.y;
     for (let i = 0; i < 45; i++) DW.step(1 / 60);
@@ -47,7 +48,7 @@ try {
     return { z: window.listener.z, heard: window.listener.heard?.kind, ammo: DW.me.own.pistol.clip };
   });
   assert.equal(reaction.heard, 'gunshot');
-  assert.ok(reaction.z > -21 && reaction.ammo === 11);
+  assert.ok(reaction.z > -21 && reaction.ammo === 11, JSON.stringify(reaction));
   await page.evaluate(() => {
     DW.horde.clear();
     DW.me.cool = 0;
